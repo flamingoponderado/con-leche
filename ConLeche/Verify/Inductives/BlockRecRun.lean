@@ -55,8 +55,10 @@ structure ConstChecked (mode : CheckMode) (env : Env) (cv0 cv : ConstantVal) :
     ensureSortCore mode false env 0 stype = .ok u
 
 /-- **Stage (b) at ONE recursor, at ANY major**: the checked constant,
-the prefix and the major's position, the recursor type's openers, the
-conclusion's sort and the elimination half.  A nested block's auxiliary
+the prefix and the major's position, the recursor type's openers.  (The record carried the
+conclusion's sort as two runs on the opened conclusion and the elimination half as a third;
+no proof read them, and an operations record other than the kernel's own has no run on a
+piece of the generated type: fork `ops-sound`, second pilot.)  A nested block's auxiliary
 recursor (an OUTSIDE major, a container) has it with `nIdx` the
 container's index count. -/
 structure RecTyGen (mode : CheckMode) (env : Env) (p : BlockShape)
@@ -65,7 +67,6 @@ structure RecTyGen (mode : CheckMode) (env : Env) (p : BlockShape)
   fvs : List Expr
   concl : Expr
   maj : Expr
-  sty : Expr
   /-- the constant checked: the record's own, or (a generated recursor)
   one under the record's name and level parameters -/
   cv0 : ConstantVal
@@ -75,10 +76,6 @@ structure RecTyGen (mode : CheckMode) (env : Env) (p : BlockShape)
   hmI' : p.majorIdxAt ri = p.rulePrefixAt ri + nIdx
   hopen : openPisAtFvars (p.majorIdxAt ri + 1) cvRi.type 0 = some (fvs, concl)
   hmaj : fvs[p.majorIdxAt ri]? = some maj
-  hsty : inferTypeCore mode false env (p.majorIdxAt ri + 1) concl = .ok sty
-  hu : ensureSortCore mode false env (p.majorIdxAt ri + 1) sty = .ok u
-  hsmall : blockLargeElimAllowed p nested = true ∨
-    isDefEqCore mode false env (p.majorIdxAt ri + 1) sty (.sort .zero) = .ok true
 
 namespace RecTyGen
 

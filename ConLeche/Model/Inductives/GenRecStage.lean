@@ -32,9 +32,8 @@ GENERATED type `{ rc.cvR with type := classGenRecTy g c }`, checked by
 `classConstOk`.
 What the record asks of it:
 
-* it opens `mI + 1` binders and its conclusion `motive_c ı⃗ t` infers to
-  `Sort elim` (`genConclSort_core`: the conclusion's head is the motive's
-  variable, whose domain is `∀ ı⃗ t, Sort elim`);
+* it opens `mI + 1` binders (`classGenRecTy_opens`, syntax; the sort of its conclusion
+  `motive_c ı⃗ t` is not asked: see `RecTyGen`);
 * the elimination level is `structElimLevel p.elim p.large` at every
   recursor, syntactically, so the pin is `isEquiv` reflexivity and the
   counting half is the run's guard (or, at a small eliminator, the level
@@ -84,64 +83,6 @@ open ConLeche (CheckMode Env Expr Name Level ConstantVal openPisAtFvars closeTel
   ClassGen ClassGenScoped SameDoms EndsInSort classGenRecTy classBinder)
 
 
-set_option maxHeartbeats 800000 in
-/-- **A telescope over a variable applied, its conclusion sorted**: the
-term `closeTelescope nds 0 (x_k a⃗)` — the head `x_k` one of the
-telescope's own binders, its domain `∀ …, Sort u` with one binder per
-argument — opens at its binder count, and its conclusion infers to
-`Sort u`.  (`classGenRecTy_conclSort`'s argument, over any telescope: the
-head's opened variable carries its domain, which the inference types.) -/
-theorem genConclSort_core {envK : Env}
-    {nds : List Expr} {k : Nat} {T0 Tm : Expr}
-    {as : List Expr} {u : Level} {S : Expr}
-    (hcl : ∀ p ∈ nds, p.looseBVarsBounded 0 = true)
-    (hbb : (Expr.mkAppN (.fvar k T0) as).looseBVarsBounded 0 = true)
-    (hk : nds[k]? = some Tm) (hTm : EndsInSort as.length u Tm)
-    (hfv : (closeTelescope nds 0 (Expr.mkAppN (.fvar k T0) as)).hasFvar = false)
-    (hinf : ConLeche.inferTypeCore .verified false envK 0 (closeTelescope nds 0 (Expr.mkAppN (.fvar k T0)
-        as))
-      = .ok S) :
-    ∃ fvs o, openPisAtFvars nds.length (closeTelescope nds 0 (Expr.mkAppN (.fvar k T0) as)) 0
-        = some (fvs, o) ∧
-      ConLeche.inferTypeCore .verified false envK nds.length o = .ok (.sort u) ∧
-      ConLeche.ensureSortCore .verified false envK nds.length (.sort u) = .ok u := by
-  have hklt : k < nds.length := (List.getElem?_eq_some_iff.mp hk).1
-  generalize hbody : Expr.mkAppN (.fvar k T0) as = body at hbb hfv hinf ⊢
-  -- the type opens
-  obtain ⟨fvs, o, hop, hrest, hxs⟩ := open_of_erasedEq_closeTelescope nds 0 body
-    (closeTelescope nds 0 body) hcl hbb (Expr.ErasedEq.rfl _)
-  obtain ⟨n', hn'⟩ : ∃ n', nds.length = n' + 1 := ⟨nds.length - 1, by omega⟩
-  rw [hn'] at hop
-  obtain ⟨bt, u', hbt, hu⟩ := inferTypeCore_openPis_body n' hop hinf
-  rw [← hn', Nat.zero_add] at hbt hu
-  rw [← hn'] at hop
-  -- the conclusion: the head variable, applied
-  have hoE : Expr.ErasedEq o body := hrest
-  rw [← hbody] at hoE
-  obtain ⟨f', as', rfl, hf', has'⟩ := erasedEq_mkAppN_inv _ hoE
-  obtain ⟨T, rfl⟩ : ∃ T, f' = .fvar k T := by
-    match f', hf' with
-    | .fvar j T, hf' => exact ⟨T, by rw [show j = k from hf']⟩
-  have hleaf : (k, T) ∈ (Expr.mkAppN (.fvar k T) as').fvarLeaves :=
-    fvarLeaves_mkAppN_head as' (by simp [Expr.fvarLeaves])
-  rcases ConLeche.Verify.openPisAtFvars_leaves _ hop _ (Or.inl hleaf) with hl | hl
-  · rw [Expr.fvarLeaves_eq_nil_of_not_hasFvar hfv] at hl; exact nomatch hl
-  obtain ⟨j, hj⟩ := List.getElem?_of_mem hl
-  obtain ⟨ty, hty⟩ := ConLeche.openPisAtFvars_index _ _ _ hop j _ hj
-  simp only [Expr.fvar.injEq, Nat.zero_add] at hty
-  obtain ⟨rfl, rfl⟩ := hty
-  -- the head's domain
-  have hTx := hxs k _ Tm hj (by simp [hk])
-  have hTT : EndsInSort as.length u T := EndsInSort.of_erasedEq _ hTx hTm
-  obtain ⟨bsT, hbsT⟩ := EndsInSort.stripPis _ hTT
-  -- the inference of the conclusion
-  obtain ⟨tf, htf⟩ := inferTypeCore_mkAppN_fn_inv as' hbt
-  obtain ⟨-, rfl⟩ := ConLeche.Rules.inferTypeCore_fvar_inv htf
-  rw [← has'] at hbsT
-  obtain rfl := inferTypeCore_mkAppN_sort as' htf hbsT hbt
-  obtain rfl := ensureSortCore_sort_eq hu
-  exact ⟨_, _, hop, hbt, hu⟩
-
 /-- **The generated type is a telescope over the shared prefix.** -/
 theorem classGenRecTy_prefix_plain {g : ClassGen} (hg : ClassGenScoped g) {c : Nat}
     {gty : Expr} (hgty : classGenRecTy g c = some gty) :
@@ -151,53 +92,22 @@ theorem classGenRecTy_prefix_plain {g : ClassGen} (hg : ClassGenScoped g) {c : N
     (g.motVar c).mkAppN (ifs ++ [Expr.fvar (g.pre.length + ifs.length) maj]),
     by rw [List.append_assoc]⟩
 
-set_option maxHeartbeats 800000 in
-/-- **The generated type opens and its conclusion is sorted at `Sort elim`**
-(`genConclSort_core` at the generated telescope). -/
-theorem classGenRecTy_conclSort_plain
-    {envK : Env} {g : ClassGen} (hg : ClassGenScoped g) {c s : Nat}
-    (hm : ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c = some s)
-    {gty S : Expr}
-    (hgty : classGenRecTy g c = some gty) (hfv : gty.hasFvar = false)
-    (hinf : ConLeche.inferTypeCore .verified false envK 0 gty = .ok S) :
+/-- **The generated type opens at its binder count** (syntax only: the generator's telescope).
+The record `RecTyGen` asks no more of the conclusion: its sort was carried as runs on the
+opened conclusion that no proof read (fork `ops-sound`, second pilot; the former
+`genConclSort_core`, `classGenRecTy_conclSort_plain`, `isDefEqCore_self`). -/
+theorem classGenRecTy_opens {g : ClassGen} (hg : ClassGenScoped g) {c : Nat} {gty : Expr}
+    (hgty : classGenRecTy g c = some gty) :
     ∃ fvs o, openPisAtFvars (g.pre.length + (g.cls.getD c default).nIdx + 1) gty 0
-        = some (fvs, o) ∧
-      ConLeche.inferTypeCore .verified false envK (g.pre.length + (g.cls.getD c default).nIdx + 1) o
-        = .ok (.sort g.elim) ∧
-      ConLeche.ensureSortCore .verified false envK (g.pre.length + (g.cls.getD c default).nIdx + 1)
-        (.sort g.elim) = .ok g.elim := by
-  obtain ⟨ifs, maj, hmaj, hifl, rfl, hcl, hbb⟩ := ConLeche.classGenRecTy_spec hg hgty
-  have hmv := ConLeche.ClassGen.motVar_eq hm
-  rw [hmv] at hbb hinf hfv ⊢
-  obtain ⟨hcount, key, hkey⟩ := motiveSlot_count hm
-  have hpl := (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
-  obtain ⟨Tm, hTm, hpreT⟩ := ConLeche.ClassGen.prefixBinders_motive hg hkey
-  rw [hcount] at hTm
-  have hTmS := ClassGen.motiveTy_endsInSort hTm
-  generalize hnds : g.pre ++ ifs.map g.binder ++ [maj] = nds
-    at hinf hcl hfv
-  have hslen : s < g.slots.length := ConLeche.ClassRead.motiveSlot_lt hm
-  have hkP : g.nP + s < g.pre.length := by omega
-  have hndk : nds[g.nP + s]? = some Tm := by
-    rw [← hnds, List.append_assoc, List.getElem?_append_left hkP, hpreT]
-  have hn : nds.length = g.pre.length + (g.cls.getD c default).nIdx + 1 := by
-    rw [← hnds]
+        = some (fvs, o) := by
+  obtain ⟨ifs, maj, -, hifl, rfl, hcl, hbb⟩ := ConLeche.classGenRecTy_spec hg hgty
+  obtain ⟨fvs, o, hop, -, -⟩ := open_of_erasedEq_closeTelescope
+    (g.pre ++ ifs.map g.binder ++ [maj]) 0 _ _ hcl hbb (Expr.ErasedEq.rfl _)
+  have hn : (g.pre ++ ifs.map g.binder ++ [maj]).length
+      = g.pre.length + (g.cls.getD c default).nIdx + 1 := by
     simp only [List.length_map, List.length_append, List.length_singleton, hifl]
-  have hTmR : EndsInSort (ifs ++ [Expr.fvar (g.pre.length + ifs.length) maj]).length g.elim Tm := by
-    rw [List.length_append, List.length_singleton, hifl]
-    exact hTmS
-  obtain ⟨fvs, o, hop, hbt, hu⟩ := genConclSort_core (nds := nds)
-    (k := g.nP + s) (T0 := .sort .zero) hcl hbb hndk hTmR hfv hinf
-  rw [hn] at hop hbt hu
-  exact ⟨fvs, o, hop, hbt, hu⟩
-
-/-- **Syntactically equal terms are definitionally equal** (the defeq loop's syntactic fast
-path). -/
-theorem isDefEqCore_self {envK : Env} {d : Nat} (a : Expr) :
-    ConLeche.isDefEqCore .verified false envK d a a = .ok true := by
-  rw [ConLeche.isDefEqCore_unfold]
-  simp only [ConLeche.defeqBody, beq_self_eq_true, ite_true]
-  rfl
+  rw [hn] at hop
+  exact ⟨fvs, o, hop⟩
 
 /-! ## The stage record from the run -/
 
@@ -291,14 +201,10 @@ theorem genRecTy_run
     Nonempty (RecTyGen .verified envC p false i rc cvG (R.Ms.getD c default).nIdx
       (structElimLevel p.elim p.large)) := by
   have hcv := ConLeche.classConstOk_checked T.hcv
-  obtain ⟨-, -, -, hfv0, -, -, stype, u0, hinf, -⟩ := ConLeche.classConstOk_inv T.hcv
   have htype : cvG.type = T.gty := T.type_eq
-  rw [T.hcvG] at hfv0 hinf
-  dsimp only at hfv0 hinf
   have hpl : R.pre.length = p.nP + R.rd.slots.length :=
     (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
-  obtain ⟨s, hm⟩ := ConLeche.classRead_recCls_motive R.hrd c (List.mem_of_getElem? hc)
-  obtain ⟨fvs, o, hop, hbt, hu⟩ := classGenRecTy_conclSort_plain hg hm T.hgty hfv0 hinf
+  obtain ⟨fvs, o, hop⟩ := classGenRecTy_opens hg T.hgty
   obtain ⟨-, hM, hR⟩ := ConLeche.recShape_at (q := p) hrc
   have hrP : rc.rP = R.pre.length := by rw [T.hrP, hpl]; rfl
   have hmI : rc.mI = R.pre.length + (R.Ms.getD c default).nIdx := by rw [T.hmI, hrP]; rfl
@@ -306,21 +212,13 @@ theorem genRecTy_run
     rw [ConLeche.Verify.openPisAtFvars_length _ hop, hmI]; rfl
   refine ⟨hrP, ?_, ⟨{
     fvs := fvs, concl := o, maj := fvs[rc.mI]'(by omega),
-    sty := .sort (structElimLevel p.elim p.large),
     cv0 := cvG, hcv0 := ⟨by rw [T.hcvG], by rw [T.hcvG]⟩, hcv := hcv,
     hroom := (by rw [hR, hrP, hpl]; omega),
     hmI' := (by rw [hM, hR, hmI, hrP]),
     hopen := (by rw [hM, hmI, htype]; exact hop),
-    hmaj := (by rw [hM]; exact List.getElem?_eq_getElem _),
-    hsty := (by rw [hM, hmI]; exact hbt),
-    hu := (by rw [hM, hmI]; exact hu),
-    hsmall := ?_ }⟩⟩
-  · obtain ⟨Y, B, hY⟩ := classGenRecTy_prefix_plain hg T.hgty
-    exact ⟨Y, B, by rw [htype, hY]; rfl⟩
-  · cases hL : p.large
-    · right
-      exact isDefEqCore_self _
-    · exact .inl (genRecRun_small R hL)
+    hmaj := (by rw [hM]; exact List.getElem?_eq_getElem _) }⟩⟩
+  obtain ⟨Y, B, hY⟩ := classGenRecTy_prefix_plain hg T.hgty
+  exact ⟨Y, B, by rw [htype, hY]; rfl⟩
 
 set_option maxHeartbeats 1600000 in
 /-- **The recursor stage's record, from the GENERATED stage's run**: the
