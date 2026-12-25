@@ -449,6 +449,42 @@ theorem blockFormers_leaves (m : EnvModel V env) [hO : OpsSoundAt V ops env m.M 
       rw [List.getElem?_map, ← hm, blkMem_getElem? hc]; rfl
     rw [← hname c hc]; exact hvals c _ (Nat.zero_le _) (by simp [← hm]; exact hc) hj
 
+/-- **The restriction of a later valuation to the formers' stage** (fork `ops-sound`, second
+pilot; the stage lemma of the staged environments).  `M'` is any valuation that agrees with the
+pre-block model on the pre-block names and places every former in its declared type — the
+constructors' model, the recursors', the final one.  Then the formers' environment has a model
+that agrees with `M'` on ALL its names.  A row an operation answered at the formers' stage is
+read at that model and carried to `M'` along the agreement (`eval_congr_M`, `WD_congr_M`), for
+a subject whose constants resolve at the formers' stage. -/
+theorem blockFormers_restrict (m : EnvModel V env) [hO : OpsSoundAt V ops env m.M env]
+    (hoff : OffBase env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.Ops.MemberAt ops env p.nP ms)
+    (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
+    (hnd : p.memberNames.Nodup) (M' : Name → List Nat → V) (hagM : AgreeOn env m.M M')
+    (hrow : ∀ c, c < p₁.k → ∀ vals : List Nat,
+      vals.length = (blkMem p₁ c).declared.levelParams.length →
+      M' (blkMem p₁ c).cvT.name vals ∈ˢ
+        eval m.M (Level.assign (blkMem p₁ c).declared.levelParams vals) σ₀ ρ₀
+          (blkMem p₁ c).declared.type) :
+    ∃ m₁ : EnvModel V env₁, AgreeOn env m.M m₁.M ∧ AgreeOn env₁ M' m₁.M ∧
+      m₁.lfpBlocks = m.lfpBlocks ∧ OffBase env₁ m₁.M ∧ LfpCover m₁ p₁.memberNames := by
+  obtain ⟨m₁, hag, hL, hoff₁, hcov₁, hvals⟩ := blockFormers_leaves m hoff hcov hInd hAt hresM hnd
+    (fun c => M' (blkMem p₁ c).cvT.name) hrow
+  refine ⟨m₁, hag, fun n hn => ?_, hL, hoff₁, hcov₁⟩
+  obtain ⟨-, -, -, -, -, he⟩ := blockInds_keeps hInd
+  by_cases hmem : ∃ c, c < p₁.k ∧ (blkMem p₁ c).cvT.name = n
+  · obtain ⟨c, hc, rfl⟩ := hmem
+    exact (hvals c hc).symm
+  · have hfind : env₁.find? n = env.find? n := by
+      rw [he]
+      refine ConLeche.Semantics.consBlockInds_find?_of_ne fun cv hcv hcn => hmem ?_
+      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hcv
+      obtain ⟨hjk, hcv'⟩ := declared_getElem? hInd (List.getElem?_eq_getElem hj)
+      exact ⟨j, hjk, by rw [(blockMemberAt hInd hAt hjk).name, ← hcv']; exact hcn⟩
+    rw [hfind] at hn
+    exact (hagM n hn).symm.trans (hag n hn)
+
 /-- **The dummy model** of the environment holding the `k` formers (see the module docstring):
 every former's leaf is its dummy (`formerDummy`; stored as declared with the block's
 capability record, `blockFormers_find`); the model agrees with `m` on the pre-block environment, records its blocks,

@@ -194,7 +194,7 @@ theorem genRecTy_run
       block out)
     (hg : ClassGenScoped R.g) {i c : Nat} {rc : RecShape}
     {cvG : ConstantVal}
-    (hrc : p.recs[i]? = some rc) (hc : R.rd.recCls[i]? = some c)
+    (hrc : p.recs[i]? = some rc) (_hc : R.rd.recCls[i]? = some c)
     (T : ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc c cvG) :
     rc.rP = R.pre.length ∧
     (∃ Y B, cvG.type = closeTelescope (R.pre ++ Y) 0 B) ∧

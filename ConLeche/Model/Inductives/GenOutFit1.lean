@@ -124,29 +124,46 @@ theorem mkAppN_append_spine : ∀ (as bs : List Expr) (f : Expr),
   | a :: as, bs, f => mkAppN_append_spine as bs (.app f a)
 
 set_option maxHeartbeats 1600000 in
--- one walk through the stored type's inference, two openings and the prefix's placement
-/-- **The minor premise's constructor spine fits the constructor's type at every prefix fit**
-(the old `genFit1_core`): the stored recursor type `T` is inferred at the constructors'
-environment; its minor slot's domain is inferred at its depth, hence (depth invariance) at the
-rule prefix, where it opens to the declared fields and the `ih` binders and its conclusion, the
-motive applied to the constructor at the class's parameters and the fields, is inferred.  The
-constructor's parameter spine is a subterm, inferred at the same depth; its leaves are the
-prefix's parameter openers (the class's parameters name only the block's parameters), placed by
-the prefix fit and graded by the stored type's grading.  The spine fits its head's inferred
-type, the constructor's stored type at the class's levels (`fitsS_of_inferSpine`). -/
-theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
-    (φ : Name → Nat) {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T S : Expr}
+-- two openings and the prefix's placement
+/-- **The minor premise's constructor spine fits the constructor's type at every prefix fit,
+from the fit row of the opened spine** (fork `ops-sound`, second pilot).  No operation is
+named.  The stored type's grading `hWT` grades the prefix by peeling; the constructor's spine
+`C lvls D⃗` lies in the minor premise's CONCLUSION, behind the fields and the `ih` binders
+(whose types may be empty at the fit), and its head is the point at a `Prop`-valued family, so
+the grading of the stored type gives neither its arguments' grading there nor their fit
+(`WD_forallE_of_not_mem`, `WD_mkAppN_of_head_pt`).  Both are the hypothesis `hrow`: the
+constructor is stored with the class's level count, and its opened parameter spine fits its
+stored type wherever the spine's leaves are placed.  con-leche's operations supply `hrow` by
+inverting the inference of the whole type (`genMinor_ctorFit`, `fitsS_of_inferSpine`); any
+other operations record supplies it from the per-argument check of the spine
+(`Ops.fitsS_of_checkSpineAt`). -/
+theorem genMinor_ctorFit_of_row {env : Env} (m : EnvModel V env)
+    (φ : Name → Nat) {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy m.M φ σ₀ ρ₀ T)
     {s cls : Nat} {C : Name} (hslot : genSlotOf g cls C = some s) {x : ClassCtor}
     (hx : x ∈ g.ctors.getD cls []) (hxC : x.cv.name = C)
     (hfind : (g.ctors.getD cls []).find? (·.cv.name == C) = some x)
     {recOf : Nat → Option Name} {rlvls : List Level} {rhs : Expr}
     (hrule : classGenRule g recOf rlvls cls x = some rhs)
-    (hsp : ∀ ci, env.find? x.cv.name = some ci →
-      (ci.toConstantVal.type.stripPis (g.cls.getD cls default).ds.length).isSome = true) :
+    (hrow : ∀ (xsO ys : List Expr) (restO r1 : Expr) (ds' bs' : List Expr) (n N : Nat),
+      openPisAtFvars n T 0 = some (xsO, restO) → g.nP + s < n → g.nP + s < g.pre.length →
+      ScB (g.nP + s) (xsO.getD (g.nP + s) default).fvarTypeD →
+      openPisAtFvars N (xsO.getD (g.nP + s) default).fvarTypeD g.pre.length =
+        some (ys, .app r1 (Expr.mkAppN (Expr.mkAppN (.const x.cv.name
+          (g.cls.getD cls default).lvls) ds') bs')) →
+      ds'.length = (g.cls.getD cls default).ds.length →
+      Frame (g.pre.length + N)
+        (Expr.mkAppN (.const x.cv.name (g.cls.getD cls default).lvls) ds') →
+      ∃ ci, env.find? x.cv.name = some ci ∧
+        (g.cls.getD cls default).lvls.length = ci.toConstantVal.levelParams.length ∧
+        ∀ σ : Nat → V,
+          FvarsOk m.M φ σ (Expr.mkAppN (.const x.cv.name (g.cls.getD cls default).lvls) ds') →
+          FitsS (evalTele m.M φ σ ds'.length ρ₀
+            (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams
+              (g.cls.getD cls default).lvls)) (ds'.map (eval m.M φ σ ρ₀))) :
     ∃ ci, env.find? x.cv.name = some ci ∧
       (g.cls.getD cls default).lvls.length = ci.toConstantVal.levelParams.length ∧
       ∀ xs : List V, FitsS (openTele m.M φ ρ₀ σ₀ 0 g.pre) xs →
@@ -154,7 +171,6 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
           (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams
             (g.cls.getD cls default).lvls))
           ((g.cls.getD cls default).ds.map (eval m.M φ (setFs σ₀ 0 xs) ρ₀)) := by
-  have hwf := m.wf
   obtain ⟨fvs, res, hop⟩ : ∃ fvs res, openPisAtFvars x.nF x.tyD g.pre.length = some (fvs, res) := by
     obtain ⟨-, fvs, res, -, -, -, -, hop, -⟩ := classGenRule_spec hrule
     exact ⟨fvs, res, hop⟩
@@ -176,8 +192,6 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
   obtain ⟨hxsOl, hxsO, -⟩ := ScB.openPis hopT hTScB
   have hkn : g.nP + s < (g.pre ++ ifs.map g.binder ++ [maj]).length := by simp; omega
   have hkO : g.nP + s < xsO.length := by rw [hxsOl]; exact hkn
-  obtain ⟨t1, -, hinf1, -⟩ := infer_openPis_dom _ hopT hinf (g.nP + s) hkn
-  rw [Nat.zero_add] at hinf1
   have hnth : ∀ j, j < g.pre.length →
       (g.pre ++ ifs.map g.binder ++ [maj])[j]? = g.pre[j]? := fun j hj => by
     rw [List.append_assoc, List.getElem?_append_left hj]
@@ -197,12 +211,7 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
     rwa [show g.pre.getD (g.nP + s) default = Tm by
       rw [List.getD_eq_getElem?_getD, hpreT]; rfl] at this
   have hDkS := hScO _ hkO
-  -- the minor domain inferred at the rule prefix, opened there to its conclusion
-  have hinf2 : inferTypeCore .verified false env g.pre.length
-      (xsO.getD (g.nP + s) default).fvarTypeD = .ok t1 := by
-    rw [ConLeche.inferTypeCore_depth_inv hwf (Expr.WScoped.to_wscopedB (hDkS.mono (by omega)).1)
-      (Expr.WScoped.to_wscopedB hDkS.1)]
-    exact hinf1
+  -- the minor domain, opened at the rule prefix to its conclusion
   have hihS : ∀ b ∈ ihs, b.looseBVarsBounded 0 = true := by
     intro b hb
     obtain ⟨l', hl', rfl⟩ := List.getElem_of_mem hb
@@ -242,16 +251,6 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
     g.pre.length _ _ hbFs hbodyB (hTE ▸ hDk)
   generalize hN : (fvs.map g.binder ++ ihs).length = N at hop2
   obtain ⟨hysl, hysS, hrS⟩ := ScB.openPis hop2 (hDkS.mono (by omega))
-  have hinfR : ∃ tR, inferTypeCore .verified false env (g.pre.length + N) rest2 = .ok tR := by
-    cases N with
-    | zero =>
-      simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at hop2
-      obtain ⟨-, rfl⟩ := hop2
-      exact ⟨t1, by simpa using hinf2⟩
-    | succ k =>
-      obtain ⟨bt, -, hbt, -⟩ := ConLeche.inferTypeCore_openPis_body k hop2 hinf2
-      exact ⟨bt, hbt⟩
-  obtain ⟨tR, hinfR⟩ := hinfR
   -- the conclusion's last argument: the constructor applied
   rw [Expr.mkAppN_append_one] at hrest2
   obtain ⟨r1, a, rfl, hEa⟩ : ∃ r1 a, rest2 = .app r1 a ∧
@@ -264,11 +263,6 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
   obtain rfl : g' = .const x.cv.name (g.cls.getD cls default).lvls := by
     cases g' <;> simp only [Expr.ErasedEq] at hg'
     obtain ⟨rfl, rfl⟩ := hg'; rfl
-  -- the spine's inference, at the conclusion's depth
-  obtain ⟨-, -, -, -, -, -, ta, hta, -⟩ := ConLeche.inferTypeCore_app_inv' hinfR
-  obtain ⟨thd, hthd⟩ := ConLeche.inferTypeCore_mkAppN_fn_inv bs' hta
-  obtain ⟨tc, htc⟩ := ConLeche.inferTypeCore_mkAppN_fn_inv ds' hthd
-  obtain ⟨ci, hci, hcil, rfl⟩ := ConLeche.Rules.inferTypeCore_const_inv_full htc
   -- the conclusion's frame, and the spine's
   have hleafR : ∀ l ∈ (Expr.app r1 (Expr.mkAppN (Expr.mkAppN (.const x.cv.name
       (g.cls.getD cls default).lvls) ds') bs')).fvarLeaves,
@@ -311,6 +305,8 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
     rcases hleafR l (hsubHd l hl) with ⟨j, -, rfl⟩ | ⟨k, -, hk, -⟩
     · exact ⟨j, hlt, rfl⟩
     · omega
+  obtain ⟨ci, hci, hcil, hrowF⟩ := hrow xsO ys restO r1 ds' bs' _ N hopT hkn hkpre hDkS hop2 hdl
+    hFhd
   refine ⟨ci, hci, hcil, fun xs hxs => ?_⟩
   have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M φ ρ₀ σ₀ 0 g.pre) hxs
   -- the stored type's grading along the prefix
@@ -348,11 +344,7 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
       rwa [Nat.zero_add] at this
     rw [hv]; exact hmem
   -- the fit
-  have hsp' : ((ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams
-      (g.cls.getD cls default).lvls).stripPis ds'.length).isSome = true := by
-    rw [hdl]
-    exact Expr.stripPis_instantiateLevelParams_isSome _ _ _ (hsp ci hci)
-  have hfit := fitsS_of_inferSpine m hoff φ ds' hthd htc hsp' hFhd _ hσok
+  have hfit := hrowF _ hσok
   have hmap : ds'.map (eval m.M φ (setFs σ₀ 0 xs) ρ₀) =
       (g.cls.getD cls default).ds.map (eval m.M φ (setFs σ₀ 0 xs) ρ₀) := by
     refine List.ext_getElem (by simp [hdl]) fun i h₁ h₂ => ?_
@@ -363,6 +355,71 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
       List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some] at this
   rw [hmap, hdl] at hfit
   exact hfit
+
+set_option maxHeartbeats 1600000 in
+-- one walk through the stored type's inference, two openings and the prefix's placement
+/-- **The minor premise's constructor spine fits the constructor's type at every prefix fit**
+(the old `genFit1_core`): the stored recursor type `T` is inferred at the constructors'
+environment; its minor slot's domain is inferred at its depth, hence (depth invariance) at the
+rule prefix, where it opens to the declared fields and the `ih` binders and its conclusion, the
+motive applied to the constructor at the class's parameters and the fields, is inferred.  The
+constructor's parameter spine is a subterm, inferred at the same depth; its leaves are the
+prefix's parameter openers (the class's parameters name only the block's parameters), placed by
+the prefix fit and graded by the stored type's grading.  The spine fits its head's inferred
+type, the constructor's stored type at the class's levels (`fitsS_of_inferSpine`). -/
+theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
+    (φ : Name → Nat) {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T S : Expr}
+    (hT : classGenRecTy g c0 = some T)
+    (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
+    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hWT : WellDenotedTy m.M φ σ₀ ρ₀ T)
+    {s cls : Nat} {C : Name} (hslot : genSlotOf g cls C = some s) {x : ClassCtor}
+    (hx : x ∈ g.ctors.getD cls []) (hxC : x.cv.name = C)
+    (hfind : (g.ctors.getD cls []).find? (·.cv.name == C) = some x)
+    {recOf : Nat → Option Name} {rlvls : List Level} {rhs : Expr}
+    (hrule : classGenRule g recOf rlvls cls x = some rhs)
+    (hsp : ∀ ci, env.find? x.cv.name = some ci →
+      (ci.toConstantVal.type.stripPis (g.cls.getD cls default).ds.length).isSome = true) :
+    ∃ ci, env.find? x.cv.name = some ci ∧
+      (g.cls.getD cls default).lvls.length = ci.toConstantVal.levelParams.length ∧
+      ∀ xs : List V, FitsS (openTele m.M φ ρ₀ σ₀ 0 g.pre) xs →
+        FitsS (evalTele m.M φ (setFs σ₀ 0 xs) (g.cls.getD cls default).ds.length ρ₀
+          (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams
+            (g.cls.getD cls default).lvls))
+          ((g.cls.getD cls default).ds.map (eval m.M φ (setFs σ₀ 0 xs) ρ₀)) := by
+  have hwf := m.wf
+  refine genMinor_ctorFit_of_row m φ hg hT hmot0 hTf hWT hslot hx hxC hfind hrule ?_
+  intro xsO ys restO r1 ds' bs' n N hopT hkn hkpre hDkS hop2 hdl hFhd
+  obtain ⟨t1, -, hinf1, -⟩ := infer_openPis_dom _ hopT hinf (g.nP + s) hkn
+  rw [Nat.zero_add] at hinf1
+  have hinf2 : inferTypeCore .verified false env g.pre.length
+      (xsO.getD (g.nP + s) default).fvarTypeD = .ok t1 := by
+    rw [ConLeche.inferTypeCore_depth_inv hwf (Expr.WScoped.to_wscopedB (hDkS.mono (by omega)).1)
+      (Expr.WScoped.to_wscopedB hDkS.1)]
+    exact hinf1
+  have hinfR : ∃ tR, inferTypeCore .verified false env (g.pre.length + N)
+      (.app r1 (Expr.mkAppN (Expr.mkAppN (.const x.cv.name (g.cls.getD cls default).lvls) ds')
+        bs')) = .ok tR := by
+    cases N with
+    | zero =>
+      simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at hop2
+      obtain ⟨-, hr⟩ := hop2
+      exact ⟨t1, by rw [← hr]; simpa using hinf2⟩
+    | succ k =>
+      obtain ⟨bt, -, hbt, -⟩ := ConLeche.inferTypeCore_openPis_body k hop2 hinf2
+      exact ⟨bt, hbt⟩
+  obtain ⟨tR, hinfR⟩ := hinfR
+  -- the spine's inference, at the conclusion's depth
+  obtain ⟨-, -, -, -, -, -, ta, hta, -⟩ := ConLeche.inferTypeCore_app_inv' hinfR
+  obtain ⟨thd, hthd⟩ := ConLeche.inferTypeCore_mkAppN_fn_inv bs' hta
+  obtain ⟨tc, htc⟩ := ConLeche.inferTypeCore_mkAppN_fn_inv ds' hthd
+  obtain ⟨ci, hci, hcil, rfl⟩ := ConLeche.Rules.inferTypeCore_const_inv_full htc
+  refine ⟨ci, hci, hcil, fun σ hσ => ?_⟩
+  have hsp' : ((ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams
+      (g.cls.getD cls default).lvls).stripPis ds'.length).isSome = true := by
+    rw [hdl]
+    exact Expr.stripPis_instantiateLevelParams_isSome _ _ _ (hsp ci hci)
+  exact fitsS_of_inferSpine m hoff φ ds' hthd htc hsp' hFhd σ hσ
 
 /-! ## 3. `fit1` at an outside class -/
 
