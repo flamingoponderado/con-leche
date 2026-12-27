@@ -3,6 +3,8 @@ module
 public import ConLeche.Model.BasisCons
 public import ConLeche.Semantics.NatFrag
 public import ConLeche.Semantics.DeclRun
+public import ConLeche.Model.Rules.Motive
+import ConLeche.Verify.InferLeaves
 
 public section
 
@@ -58,6 +60,32 @@ are graded, placed and not the point are equal. -/
   ∀ {d : Nat} {e t : Expr}, ConLeche.inferTypeCore .verified false env d e = .ok t →
     Frame d e → ∀ σ : Nat → V, FvarsOk M φ σ e →
       WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
+
+/-- **A run of the comparison is its row**, by the claim. -/
+theorem DefEqClaimV.sem {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+    (hde : DefEqClaimV env M φ) {d : Nat} {a b : Expr}
+    (h : ConLeche.isDefEqCore .verified false env d a b = .ok true) :
+    Rules.DefEqSem M φ d a b := hde h
+
+/-- **A run of the inference is its row**, by the claim. -/
+theorem InferClaimV.sem {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+    (hwf : EnvWF env) (hinf : InferClaimV env M φ) {d : Nat} {e t : Expr}
+    (h : ConLeche.inferTypeCore .verified false env d e = .ok t) :
+    Rules.InferSemFull M φ d e t := fun hF =>
+  have hsub := ConLeche.inferTypeCore_fvarLeaves hwf h hF.1
+  ⟨⟨ConLeche.inferTypeCore_WScoped hwf h hF.1,
+      ConLeche.inferTypeCore_looseBVars hwf h hF.1 hF.2.1 hF.2.2,
+      fun l hl => hF.2.2 l (hsub l hl)⟩, hsub, hinf h hF⟩
+
+/-- **The rows of a list of equations** at depth `d` (`EqsRun` on values). -/
+@[expose] def EqsSem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat)
+    (eqs : List (Expr × Expr)) : Prop :=
+  ∀ eq ∈ eqs, Rules.DefEqSem M φ d eq.1 eq.2
+
+/-- The recorded runs are rows. -/
+theorem DefEqClaimV.eqs {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+    (hde : DefEqClaimV env M φ) {d : Nat} {eqs : List (Expr × Expr)}
+    (h : ConLeche.Semantics.EqsRun env d eqs) : EqsSem M φ d eqs := fun eq he => hde (h eq he)
 
 /-- A stored constant's type law, read off an environment model. -/
 theorem EnvModel.constTyS {env : Env} (m : EnvModel V env) {n : Name} {ci : ConstantInfo}
@@ -474,14 +502,13 @@ theorem natOpDepsOkS_install {M : Name → List Nat → V} (hops : NatOps env M)
 /-- **One recurrence, converted**: the recorded run on the substituted sides, both sides
 graded values of one type `S`, and the crossing give the equation at the grown model. -/
 theorem natEqLawS_of_run {M M' : Name → List Nat → V} {φ : Name → Nat} {c : Name}
-    {v : Expr} (hde : DefEqClaimV env M φ) (hfresh : env.find? c = none)
+    {v : Expr} (hfresh : env.find? c = none)
     (hag : AgreeOn env M M') (hNs : (env.find? ConLeche.natName).isSome = true)
     (hN : IsTy (natN M)) (hvf : v.hasFvar = false) (hvb : v.looseBVarsBounded 0 = true)
     (hval : M' c [] = eval M φ σ₀ ρ₀ v) {e1 e2 : Expr}
     (hf1 : ConLeche.Verify.natFragOk env c e1 = true)
     (hf2 : ConLeche.Verify.natFragOk env c e2 = true)
-    (hrun : ConLeche.isDefEqCore .verified false env 2 (Expr.substConst0 c v e1)
-      (Expr.substConst0 c v e2) = .ok true)
+    (hrun : Rules.DefEqSem M φ 2 (Expr.substConst0 c v e1) (Expr.substConst0 c v e2))
     {S : V} (hS : IsTy S)
     (h1 : NatVal M φ S (Expr.substConst0 c v e1))
     (h2 : NatVal M φ S (Expr.substConst0 c v e2)) :
@@ -496,7 +523,7 @@ theorem natEqLawS_of_run {M M' : Name → List Nat → V} {φ : Name → Nat} {c
   obtain ⟨hw2, hb2, hL2, hl2⟩ := ConLeche.Verify.natFrag_subst_syntax hvf hvb hf2
   obtain ⟨hg1, hm1⟩ := h1 x y hx hy
   obtain ⟨hg2, hm2⟩ := h2 x y hx hy
-  exact hS.eq_of_ne_pt hm1 hm2 (hde hrun ⟨hw1, hb1, hL1⟩ ⟨hw2, hb2, hL2⟩ (natVars x y)
+  exact hS.eq_of_ne_pt hm1 hm2 (hrun ⟨hw1, hb1, hL1⟩ ⟨hw2, hb2, hL2⟩ (natVars x y)
     (fvarsOk_natVars hN hx hy hl1) (fvarsOk_natVars hN hx hy hl2) hg1 hg2)
 
 /-- **The installing operation's value is its own head**: graded and in its pinned type, read
@@ -532,7 +559,6 @@ dependency heads and `Bool`), and, at every `φ`, the claim and the operation's 
 in its declared type (`hvwd`, `hvmem`: the harvest's facts). -/
 theorem natOpsS_install {M M' : Name → List Nat → V}
     {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
-    (hde : ∀ φ, DefEqClaimV env M φ)
     (hprev : NatOps env M) (hdm : DivMod env M) (hnh : NatHeads env M)
     (hct : ∀ n ci, env.find? n = some ci → ConstTy M ci)
     (hcmem : c ∈ ConLeche.natOpNames) (hfresh : env.find? c = none)
@@ -540,7 +566,7 @@ theorem natOpsS_install {M M' : Name → List Nat → V}
     (hg2 : natOpGuard (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c = true)
     (hself : ConLeche.natOpStoredOk (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c
       = true)
-    (hruns : ConLeche.Semantics.EqsRun env 2
+    (hruns : ∀ φ, EqsSem M φ 2
       ((ConLeche.natOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c value' eq.1, Expr.substConst0 c value' eq.2)))
     (hvf' : value'.hasFvar = false) (hbv' : value'.looseBVarsBounded 0 = true)
@@ -576,7 +602,7 @@ theorem natOpsS_install {M M' : Name → List Nat → V}
     (fun hc => tr hnT (hbool₂ (by rcases hc with rfl | rfl <;> simp)).1)
     (fun hc => tr hnF (hbool₂ (by rcases hc with rfl | rfl <;> simp)).2)
     (e1, e2) hq
-  have hrun := hruns _ (List.mem_map.mpr ⟨(e1, e2), hq, rfl⟩)
+  have hrun := hruns φ _ (List.mem_map.mpr ⟨(e1, e2), hq, rfl⟩)
   obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, -⟩ :=
     ConLeche.natLitSupported_inv hs
   have hNs : (env.find? ConLeche.natName).isSome = true := by rw [hfN]; rfl
@@ -637,7 +663,7 @@ theorem natOpsS_install {M M' : Name → List Nat → V}
       NatVal M φ S (Expr.substConst0 c value' e2) →
       ∀ x y : V, x ∈ˢ M' ConLeche.natName [] → y ∈ˢ M' ConLeche.natName [] →
         eval M' φ (natVars x y) ρ₀ e1 = eval M' φ (natVars x y) ρ₀ e2 :=
-    fun hS h1 h2 => natEqLawS_of_run (hde φ) hfresh hag hNs hN hvf' hbv' (hval φ) hfr1 hfr2
+    fun hS h1 h2 => natEqLawS_of_run hfresh hag hNs hN hvf' hbv' (hval φ) hfr1 hfr2
       hrun hS h1 h2
   have hvx := natVal_var0 M φ
   have hvy := natVal_var1 M φ

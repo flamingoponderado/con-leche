@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.NatEqs
 import ConLeche.Model.DivMod
-import ConLeche.Verify.DivModInv
+public import ConLeche.Verify.DivModInv
 import ConLeche.Verify.InferLeaves
 
 public section
@@ -388,13 +388,37 @@ theorem dmGuard {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v 
 
 /-! ## One certificate, converted -/
 
+/-- **The rows of one certificate** (`CertRunFacts` on values): the guard, a type of the applied
+proof, and that type's equality with the statement. -/
+@[expose] def CertSem (M : Name → List Nat → V) (φ : Name → Nat) (env : Env) (c : Name)
+    (annVal : Expr) (st : List Expr × Expr) (proof : Expr) : Prop :=
+  ConLeche.divModCertGuard env c annVal st.1 st.2 proof = true ∧
+  ∃ tp, Rules.InferSemFull M φ 4 (ConLeche.divModCertApplied (Expr.substConstAll c annVal proof)
+      (st.1.map (Expr.substConst0 c annVal))) tp ∧
+    Rules.DefEqSem M φ 4 tp (Expr.substConst0 c annVal st.2)
+
+/-- A checked certificate's facts are its rows. -/
+theorem CertSem.of_facts {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
+    (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ) {c : Name} {annVal : Expr}
+    {st : List Expr × Expr} {proof : Expr}
+    (h : ConLeche.CertRunFacts .verified env c annVal st proof) :
+    CertSem M φ env c annVal st proof :=
+  have ⟨hg, tp, h1, h2⟩ := h
+  ⟨hg, tp, hinf.sem hwf h1, hde.sem h2⟩
+
+theorem certRuns_mono {P Q : (List Expr × Expr) → Expr → Prop}
+    (h : ∀ st p, P st p → Q st p) {sts : List (List Expr × Expr)} {ps : List Expr}
+    (hr : ConLeche.CertRuns P sts ps) : ConLeche.CertRuns Q sts ps := by
+  induction hr with
+  | nil => exact .nil
+  | cons h1 _ ih => exact .cons (h _ _ h1) ih
+
 /-- **One certificate, extracted on values**: the applied proof's inferred type holds its value
 (the inference claim), and is the statement's value (the definitional-equality claim between
 two types), so the statement's value is inhabited. -/
-theorem certValue {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
-    (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+theorem certValue {M : Name → List Nat → V} {φ : Name → Nat}
     {c : Name} {annVal : Expr} {st : List Expr × Expr} {proof : Expr}
-    (hfacts : ConLeche.CertRunFacts .verified env c annVal st proof) {σ : Nat → V}
+    (hfacts : CertSem M φ env c annVal st proof) {σ : Nat → V}
     (hFA : Frame 4 (ConLeche.divModCertApplied (Expr.substConstAll c annVal proof)
       (st.1.map (Expr.substConst0 c annVal))))
     (hσA : FvarsOk M φ σ (ConLeche.divModCertApplied (Expr.substConstAll c annVal proof)
@@ -404,13 +428,9 @@ theorem certValue {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF
     (hE : WellDenotedTy M φ σ ρ₀ (Expr.substConst0 c annVal st.2)) :
     ∃ w : V, w ∈ˢ eval M φ σ ρ₀ (Expr.substConst0 c annVal st.2) := by
   obtain ⟨-, tp, hinfr, hder⟩ := hfacts
-  obtain ⟨-, hT, hmem⟩ := hinf hinfr hFA σ hσA
-  have hsub := ConLeche.inferTypeCore_fvarLeaves hwf hinfr hFA.1
-  have hFT : Frame 4 tp :=
-    ⟨ConLeche.inferTypeCore_WScoped hwf hinfr hFA.1,
-      ConLeche.inferTypeCore_looseBVars hwf hinfr hFA.1 hFA.2.1 hFA.2.2,
-      fun l hl => hFA.2.2 l (hsub l hl)⟩
-  have heq := hde hder hFT hFE σ (hσA.of_subset hsub) hσE hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt
+  obtain ⟨hFT, hsub, hsem⟩ := hinfr hFA
+  obtain ⟨-, hT, hmem⟩ := hsem σ hσA
+  have heq := hder hFT hFE σ (hσA.of_subset hsub) hσE hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt
   exact ⟨_, heq ▸ hmem⟩
 
 /-! ## The statement's equation, at a placed valuation -/
@@ -485,10 +505,9 @@ theorem dmGuard_syntax {c : Name} {v : Expr} (hvf : v.hasFvar = false)
 inhabited (`certValue`), and its value is the equation's truth value, so the two sides'
 values are equal. -/
 theorem dmStmt {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v : Expr}
-    (fr : DmFrame M φ c v) (hwf : EnvWF env)
-    (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+    (fr : DmFrame M φ c v)
     {hyps : List Expr} {lhs rhs proof : Expr}
-    (hfacts : ConLeche.CertRunFacts .verified env c v
+    (hfacts : CertSem M φ env c v
       (hyps, .app (.app (.app (.const eqName [.succ .zero])
         (.const ConLeche.natName [])) lhs) rhs) proof)
     (hlhs : dmNatFrag (dmBinNames c) (dmUnNames c) lhs = true)
@@ -533,7 +552,7 @@ theorem dmStmt {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v :
   have hET : WellDenotedTy M φ σ ρ₀ (Expr.substConst0 c v (.app (.app (.app
       (.const eqName [.succ .zero]) (.const ConLeche.natName [])) lhs) rhs)) := by
     rw [hsE]; exact ⟨hwdE, by rw [hevE]; exact IsTy_eqv _ _⟩
-  obtain ⟨w, hw⟩ := certValue hwf hinf hde hfacts hFA hσA hFE hσE hET
+  obtain ⟨w, hw⟩ := certValue hfacts hFA hσA hFE hσE hET
   rw [hsE, hevE] at hw
   rw [← hel, ← her]
   exact eq_of_mem_eqv hw
@@ -543,12 +562,11 @@ theorem dmStmt {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v :
 /-- **A one-hypothesis guarded clause**: the guard fired, so the canonical proof inhabits the
 hypothesis slot, and the statement's equation holds at the two values. -/
 theorem dmClause1 {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v : Expr}
-    (fr : DmFrame M φ c v) (hwf : EnvWF env)
-    (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+    (fr : DmFrame M φ c v)
     {x y : V} (hx : x ∈ˢ M ConLeche.natName []) (hy : y ∈ˢ M ConLeche.natName [])
     {t1 t2 lhs rhs proof : Expr} {bn : Name}
     (hbn : bn = ConLeche.boolTrueName ∨ bn = ConLeche.boolFalseName)
-    (hfacts : ConLeche.CertRunFacts .verified env c v
+    (hfacts : CertSem M φ env c v
       ([Expr.app (.app (.app (.const eqName [.succ .zero]) (.const ConLeche.boolName []))
           (.app (.app (.const ConLeche.natBleName []) t1) t2)) (.const bn [])],
        Expr.app (.app (.app (.const eqName [.succ .zero])
@@ -597,17 +615,16 @@ theorem dmClause1 {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {
       rw [hfired]
       exact pt_mem_eqv_self _
     · exact dmFvarsOk_leaves fr.vNoFvar fr.natTy hx' hy' hlH l hm
-  exact dmStmt fr hwf hinf hde hfacts hlhs hrhs hx' hy' hFA hσA
+  exact dmStmt fr hfacts hlhs hrhs hx' hy' hFA hσA
 
 /-- **A two-hypothesis guarded clause** (`Nat.div`/`Nat.mod`'s recursive certificate). -/
 theorem dmClause2 {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v : Expr}
-    (fr : DmFrame M φ c v) (hwf : EnvWF env)
-    (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+    (fr : DmFrame M φ c v)
     {x y : V} (hx : x ∈ˢ M ConLeche.natName []) (hy : y ∈ˢ M ConLeche.natName [])
     {t1 t2 s1 s2 lhs rhs proof : Expr} {bn cn : Name}
     (hbn : bn = ConLeche.boolTrueName ∨ bn = ConLeche.boolFalseName)
     (hcn : cn = ConLeche.boolTrueName ∨ cn = ConLeche.boolFalseName)
-    (hfacts : ConLeche.CertRunFacts .verified env c v
+    (hfacts : CertSem M φ env c v
       ([Expr.app (.app (.app (.const eqName [.succ .zero]) (.const ConLeche.boolName []))
           (.app (.app (.const ConLeche.natBleName []) t1) t2)) (.const bn []),
         Expr.app (.app (.app (.const eqName [.succ .zero]) (.const ConLeche.boolName []))
@@ -682,7 +699,7 @@ theorem dmClause2 {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {
       rw [hfired2]
       exact pt_mem_eqv_self _
     · exact dmFvarsOk_leaves fr.vNoFvar fr.natTy hx' hy' hlH2 l hm
-  exact dmStmt fr hwf hinf hde hfacts hlhs hrhs hx' hy' hFA hσA
+  exact dmStmt fr hfacts hlhs hrhs hx' hy' hFA hσA
 
 /-! ## The frame, assembled from the guards -/
 
@@ -848,16 +865,14 @@ environment's well-formedness (`hwf`), and at every `φ` the two claims and the 
 value graded and in its declared type (`hvwd`, `hvmem`). -/
 theorem divModS_install {M M' : Name → List Nat → V}
     {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
-    (hwf : EnvWF env) (hinf : ∀ φ, InferClaimV env M φ) (hde : ∀ φ, DefEqClaimV env M φ)
     (hprev : DivMod env M) (hops : NatOps env M) (heqS : EqLaw env M)
     (hbp : BasisPinned env M) (hct : ∀ n ci, env.find? n = some ci → ConstTy M ci)
     (hcmem : c ∈ ConLeche.natDivModNames) (hfresh : env.find? c = none)
     (hgenv : ConLeche.divModEnvGuard (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c
       = true)
-    {ps : ConLeche.NatOpPinSet}
-    (hcerts : ConLeche.checkDivModCerts (m := ConLeche.CheckM)
-      (ConLeche.pureOps .verified) env c value'
-      (ConLeche.divModCertStmts c) (ConLeche.divModCertProofs ps c) = .ok true)
+    {prs : List Expr}
+    (hruns : ConLeche.CertRuns (CertSem M (fun _ => 0) env c value')
+      (ConLeche.divModCertStmts c) prs)
     (hvf' : value'.hasFvar = false) (hbv' : value'.looseBVarsBounded 0 = true)
     (hvwd : ∀ φ, WellDenoted M φ σ₀ ρ₀ value')
     (hvmem : ∀ φ, eval M φ σ₀ ρ₀ value' ∈ˢ eval M φ σ₀ ρ₀ type')
@@ -893,8 +908,6 @@ theorem divModS_install {M M' : Name → List Nat → V}
     rwa [fr.val_ne fr.natNe] at h
   rw [← hnat] at hx hy
   refine (divModClausesV_congr hcmem hmove).mp ?_
-  have hruns := ConLeche.checkDivModCerts_inv hcerts
-  generalize ConLeche.divModCertProofs ps c = prs at hruns
   simp only [ConLeche.natDivModNames, List.mem_cons, List.not_mem_nil,
     or_false] at hcmem
   rcases hcmem with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
@@ -905,7 +918,7 @@ theorem divModS_install {M M' : Name → List Nat → V}
     cases hruns with | cons f1 r1 => cases r1 with | cons f2 r2 =>
       cases r2 with | cons f3 r3 =>
     refine ⟨fun hg1 hg2 => ?_, fun hg => ?_, fun hg => ?_⟩
-    · have h := dmClause2 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause2 fr hx hy
         (Or.inl rfl) (Or.inl rfl) f1 (by decide) (by decide)
         (by decide) (by decide) (by decide) (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
@@ -914,14 +927,14 @@ theorem divModS_install {M M' : Name → List Nat → V}
               dmEvalV_fvar, reduceIte] using hg2)
       simpa +decide only [dmEvalV_app, dmEvalV_const, dmEvalV_fvar,
         reduceIte] using h
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inr rfl) f2 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
               dmEvalV_fvar, reduceIte] using hg)
       simpa +decide only [dmEvalV_app, dmEvalV_const, dmEvalV_fvar,
         reduceIte] using h
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inr rfl) f3 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
@@ -932,7 +945,7 @@ theorem divModS_install {M M' : Name → List Nat → V}
     cases hruns with | cons f1 r1 => cases r1 with | cons f2 r2 =>
       cases r2 with | cons f3 r3 =>
     refine ⟨fun hg1 hg2 => ?_, fun hg => ?_, fun hg => ?_⟩
-    · have h := dmClause2 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause2 fr hx hy
         (Or.inl rfl) (Or.inl rfl) f1 (by decide) (by decide)
         (by decide) (by decide) (by decide) (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
@@ -941,14 +954,14 @@ theorem divModS_install {M M' : Name → List Nat → V}
               dmEvalV_fvar, reduceIte] using hg2)
       simpa +decide only [dmEvalV_app, dmEvalV_const, dmEvalV_fvar,
         reduceIte] using h
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inr rfl) f2 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
               dmEvalV_fvar, reduceIte] using hg)
       simpa +decide only [dmEvalV_app, dmEvalV_const, dmEvalV_fvar,
         reduceIte] using h
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inr rfl) f3 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
@@ -958,14 +971,14 @@ theorem divModS_install {M M' : Name → List Nat → V}
   · -- `Nat.gcd`
     cases hruns with | cons f1 r1 => cases r1 with | cons f2 r2 =>
     refine ⟨fun hg => ?_, fun hg => ?_⟩
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inl rfl) f1 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
               dmEvalV_fvar, reduceIte] using hg)
       simpa +decide only [dmEvalV_app, dmEvalV_const, dmEvalV_fvar,
         reduceIte] using h
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inr rfl) f2 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
@@ -975,14 +988,14 @@ theorem divModS_install {M M' : Name → List Nat → V}
   · -- `Nat.land`
     cases hruns with | cons f1 r1 => cases r1 with | cons f2 r2 =>
     refine ⟨fun hg => ?_, fun hg => ?_⟩
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inl rfl) f1 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
               dmEvalV_fvar, reduceIte] using hg)
       simpa +decide only [dmEvalV_app, dmEvalV_const, dmEvalV_fvar,
         reduceIte] using h
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inr rfl) f2 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
@@ -992,14 +1005,14 @@ theorem divModS_install {M M' : Name → List Nat → V}
   · -- `Nat.lor`
     cases hruns with | cons f1 r1 => cases r1 with | cons f2 r2 =>
     refine ⟨fun hg => ?_, fun hg => ?_⟩
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inl rfl) f1 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
               dmEvalV_fvar, reduceIte] using hg)
       simpa +decide only [dmEvalV_app, dmEvalV_const, dmEvalV_fvar,
         reduceIte] using h
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inr rfl) f2 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
@@ -1009,14 +1022,14 @@ theorem divModS_install {M M' : Name → List Nat → V}
   · -- `Nat.xor`
     cases hruns with | cons f1 r1 => cases r1 with | cons f2 r2 =>
     refine ⟨fun hg => ?_, fun hg => ?_⟩
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inl rfl) f1 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
               dmEvalV_fvar, reduceIte] using hg)
       simpa +decide only [dmEvalV_app, dmEvalV_const, dmEvalV_fvar,
         reduceIte] using h
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inr rfl) f2 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
@@ -1026,14 +1039,14 @@ theorem divModS_install {M M' : Name → List Nat → V}
   · -- `Nat.shiftLeft`
     cases hruns with | cons f1 r1 => cases r1 with | cons f2 r2 =>
     refine ⟨fun hg => ?_, fun hg => ?_⟩
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inl rfl) f1 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
               dmEvalV_fvar, reduceIte] using hg)
       simpa +decide only [dmEvalV_app, dmEvalV_const, dmEvalV_fvar,
         reduceIte] using h
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inr rfl) f2 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
@@ -1043,14 +1056,14 @@ theorem divModS_install {M M' : Name → List Nat → V}
   · -- `Nat.shiftRight`
     cases hruns with | cons f1 r1 => cases r1 with | cons f2 r2 =>
     refine ⟨fun hg => ?_, fun hg => ?_⟩
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inl rfl) f1 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,
               dmEvalV_fvar, reduceIte] using hg)
       simpa +decide only [dmEvalV_app, dmEvalV_const, dmEvalV_fvar,
         reduceIte] using h
-    · have h := dmClause1 fr hwf (hinf φ) (hde φ) hx hy
+    · have h := dmClause1 fr hx hy
         (Or.inr rfl) f2 (by decide) (by decide) (by decide)
         (by decide)
         (by simpa +decide only [dmEvalV_app, dmEvalV_const,

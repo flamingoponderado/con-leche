@@ -39,26 +39,56 @@ variable {env : Env}
 
 /-! ## One certificate, converted -/
 
+/-- **The rows of one certificate** (`StrCertFacts` on values). -/
+@[expose] def StrCertSem (M : Name → List Nat → V) (φ : Name → Nat) (env : Env)
+    (st : Nat × List Expr × Expr) (proof : Expr) : Prop :=
+  ConLeche.strCertGuard env st.2.1 st.2.2 proof = true ∧
+  ∃ tp, Rules.InferSemFull M φ 4 (ConLeche.strCertApplied proof st.1 st.2.1) tp ∧
+    Rules.DefEqSem M φ 4 tp st.2.2
+
+/-- A checked certificate's facts are its rows. -/
+theorem StrCertSem.of_facts {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
+    (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+    {st : Nat × List Expr × Expr} {proof : Expr}
+    (h : ConLeche.StrCertFacts .verified env st proof) : StrCertSem M φ env st proof :=
+  have ⟨hg, tp, h1, h2⟩ := h
+  ⟨hg, tp, hinf.sem hwf h1, hde.sem h2⟩
+
+/-- **The rows of the UTF-8 certificates** (`StrCertRun` on values): their environment, and some
+proofs whose rows hold. -/
+@[expose] def StrCertRows (M : Name → List Nat → V) (env : Env) : Prop :=
+  ConLeche.strCertEnvGuard env = true ∧ ∃ prs : List Expr,
+    ConLeche.StrCertRuns (StrCertSem M (fun _ => 0) env) ConLeche.strCertStmts prs
+
+theorem strCertRuns_mono {P Q : (Nat × List Expr × Expr) → Expr → Prop}
+    (h : ∀ st p, P st p → Q st p) {sts : List (Nat × List Expr × Expr)} {ps : List Expr}
+    (hr : ConLeche.StrCertRuns P sts ps) : ConLeche.StrCertRuns Q sts ps := by
+  induction hr with
+  | nil => exact .nil
+  | cons h1 _ ih => exact .cons (h _ _ h1) ih
+
+/-- The certificates' run is their rows. -/
+theorem StrCertRows.of_run (m : EnvModel V env) (hoff : OffBase env m.M)
+    (hrun : ConLeche.Semantics.StrCertRun env) : StrCertRows m.M env :=
+  have ⟨hg, _, _, hchk⟩ := hrun
+  ⟨hg, _, strCertRuns_mono (fun _ _ => StrCertSem.of_facts m.wf (inferClaimV m hoff _)
+    (defEqClaimV m hoff _)) (ConLeche.checkStrCerts_inv hchk)⟩
+
 /-- **One certificate, extracted on values**: the applied proof's inferred type holds its value
 (the inference claim), and is the conclusion's value (the definitional-equality claim between
 two types), so the conclusion's value is inhabited. -/
-theorem strCertValue {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
-    (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+theorem strCertValue {M : Name → List Nat → V} {φ : Name → Nat}
     {st : Nat × List Expr × Expr} {proof : Expr}
-    (hfacts : ConLeche.StrCertFacts .verified env st proof) {σ : Nat → V}
+    (hfacts : StrCertSem M φ env st proof) {σ : Nat → V}
     (hFA : Frame 4 (ConLeche.strCertApplied proof st.1 st.2.1))
     (hσA : FvarsOk M φ σ (ConLeche.strCertApplied proof st.1 st.2.1))
     (hFE : Frame 4 st.2.2) (hσE : FvarsOk M φ σ st.2.2)
     (hE : WellDenotedTy M φ σ ρ₀ st.2.2) :
     ∃ w : V, w ∈ˢ eval M φ σ ρ₀ st.2.2 := by
   obtain ⟨-, tp, hinfr, hder⟩ := hfacts
-  obtain ⟨-, hT, hmem⟩ := hinf hinfr hFA σ hσA
-  have hsub := ConLeche.inferTypeCore_fvarLeaves hwf hinfr hFA.1
-  have hFT : Frame 4 tp :=
-    ⟨ConLeche.inferTypeCore_WScoped hwf hinfr hFA.1,
-      ConLeche.inferTypeCore_looseBVars hwf hinfr hFA.1 hFA.2.1 hFA.2.2,
-      fun l hl => hFA.2.2 l (hsub l hl)⟩
-  have heq := hde hder hFT hFE σ (hσA.of_subset hsub) hσE hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt
+  obtain ⟨hFT, hsub, hsem⟩ := hinfr hFA
+  obtain ⟨-, hT, hmem⟩ := hsem σ hσA
+  have heq := hder hFT hFE σ (hσA.of_subset hsub) hσE hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt
   exact ⟨_, heq ▸ hmem⟩
 
 /-! ## The statements' grammar (model-free) -/
@@ -453,9 +483,9 @@ theorem fragOk {σ : Nat → V} (h0 : σ 0 ∈ˢ natN M) (h1 : σ 1 ∈ˢ byteLi
 literal byte list `xs`, and the point in the hypothesis slots, with the hypotheses graded types
 holding the point, the certificate's runs make `IsValidUTF8` of the byte list `B` denotes hold
 where it holds of `xs`. -/
-theorem step (hwf : EnvWF env) (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+theorem step 
     {hyps : List Expr} {L B proof : Expr}
-    (hfacts : ConLeche.StrCertFacts .verified env
+    (hfacts : StrCertSem M φ env
       (2, hyps, .forallE (.app (.const ConLeche.byteArrayIsValidUTF8Name [])
         (ConLeche.byteArrayOfList L)) (.app (.const ConLeche.byteArrayIsValidUTF8Name [])
         (ConLeche.byteArrayOfList B))) proof)
@@ -543,7 +573,7 @@ theorem step (hwf : EnvWF env) (hinf : InferClaimV env M φ) (hde : DefEqClaimV 
         leavesBounded_app (leavesBounded_app hpre.2.1 b1) b2⟩,
         fvarsOk_app (fvarsOk_app hpre.2.2 o1) o2⟩
       simp [Expr.looseBVarsBounded, hpb]
-  obtain ⟨w, hw⟩ := strCertValue hwf hinf hde hfacts hFA.1 hFA.2 (strFrag_frame hsE)
+  obtain ⟨w, hw⟩ := strCertValue hfacts hFA.1 hFA.2 (strFrag_frame hsE)
     (fr.fragOk h0 h1 hsE) hE
   simp only [eval_forallE, hpush, evL, evB] at hw
   have hap := app_mem_piV hw ih
@@ -559,9 +589,9 @@ variable {M : Name → List Nat → V} (fr : StrFrame M) {φ : Name → Nat}
 include fr
 
 /-- **The empty list's certificate, on values.** -/
-theorem base (hwf : EnvWF env) (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+theorem base 
     {proof : Expr}
-    (hfacts : ConLeche.StrCertFacts .verified env
+    (hfacts : StrCertSem M φ env
       (0, [], .app (.const ConLeche.byteArrayIsValidUTF8Name [])
         (ConLeche.byteArrayOfList ConLeche.byteListNil)) proof) :
     (pt : V) ∈ˢ SetTheory.app (M ConLeche.byteArrayIsValidUTF8Name [])
@@ -578,7 +608,7 @@ theorem base (hwf : EnvWF env) (hinf : InferClaimV env M φ) (hde : DefEqClaimV 
   obtain ⟨wd, ev, u⟩ := fr.valid (φ := φ) (σ := σ) fr.nil
   have hFA : Frame 4 (ConLeche.strCertApplied proof 0 []) :=
     ⟨Expr.WScoped.of_not_hasFvar hpf, hpb, leavesBounded_closed hpf⟩
-  obtain ⟨w, hw⟩ := strCertValue hwf hinf hde hfacts (σ := σ) hFA (fvarsOk_closed hpf)
+  obtain ⟨w, hw⟩ := strCertValue hfacts (σ := σ) hFA (fvarsOk_closed hpf)
     (strFrag_frame hs) (fr.fragOk h0 h1 hs) ⟨wd, by rw [ev]; exact IsTy_of_mem_univ u⟩
   simp only at hw
   rw [ev] at hw
@@ -705,29 +735,24 @@ in `ByteArray.IsValidUTF8`'s value at the byte array literal of every string's b
 induction on the bytes' certificate chain (`Utf8Cert.chain_string`): the empty list's
 certificate, then per code point the certificate of its range, at the valuation placing `n` at
 the code point's numeral and `l` at the tail's byte list. -/
-theorem strValidS_of_certs (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hrun : ConLeche.Semantics.StrCertRun env) :
+theorem strValidS_of_certs (m : EnvModel V env) (hrun : StrCertRows m.M env) :
     ∀ s : String, pt ∈ˢ SetTheory.app (m.M ConLeche.byteArrayIsValidUTF8Name [])
       (ConLeche.byteLitVal m.M s.toUTF8) := by
-  obtain ⟨hg, ps, -, hchk⟩ := hrun
+  obtain ⟨hg, prs, hruns⟩ := hrun
   have fr := strFrame_of m hg
-  have hruns := ConLeche.checkStrCerts_inv hchk
-  generalize ps.stringProofs = prs at hruns
   simp only [ConLeche.strCertStmts] at hruns
   cases hruns with | cons f0 r => cases r with | cons f1 r => cases r with | cons f2 r =>
     cases r with | cons f3 r => cases r with | cons f4 r => cases r with | cons f5 r =>
-  have hinf : InferClaimV env m.M (fun _ => 0) := inferClaimV m hoff _
-  have hde : DefEqClaimV env m.M (fun _ => 0) := defEqClaimV m hoff _
   have key : ∀ l, Utf8Cert.Chain l → (pt : V) ∈ˢ SetTheory.app
       (m.M ConLeche.byteArrayIsValidUTF8Name []) (baVal m.M (byteListVal m.M l)) := by
     intro l hc
     induction hc with
-    | nil => exact fr.base m.wf hinf hde f0
+    | nil => exact fr.base f0
     | c1 n l hn _ ih =>
       let σ : Nat → V := strVars (natLitVal m.M n) (byteListVal m.M l)
       have hx := var_val (M := m.M) (φ := fun _ => 0) (σ := σ)
         (i := 0) (v := natLitVal m.M n) (ty := .const ConLeche.natName []) rfl
-      exact fr.step m.wf hinf hde f1 (by decide) (by decide) (Or.inl ⟨_, rfl⟩)
+      exact fr.step f1 (by decide) (by decide) (Or.inl ⟨_, rfl⟩)
         (σ := σ) (fr.natMem n) (byteListVal_mem fr.supp fr.ofNat l) rfl rfl
         (by
           simp only [List.mem_singleton]
@@ -739,7 +764,7 @@ theorem strValidS_of_certs (m : EnvModel V env) (hoff : OffBase env m.M)
       let σ : Nat → V := strVars (natLitVal m.M n) (byteListVal m.M l)
       have hx := var_val (M := m.M) (φ := fun _ => 0) (σ := σ)
         (i := 0) (v := natLitVal m.M n) (ty := .const ConLeche.natName []) rfl
-      exact fr.step m.wf hinf hde f2 (by decide) (by decide) (Or.inr ⟨_, _, rfl⟩)
+      exact fr.step f2 (by decide) (by decide) (Or.inr ⟨_, _, rfl⟩)
         (σ := σ) (fr.natMem n) (byteListVal_mem fr.supp fr.ofNat l) rfl rfl
         (by
           simp only [List.mem_cons, List.not_mem_nil, or_false]
@@ -753,7 +778,7 @@ theorem strValidS_of_certs (m : EnvModel V env) (hoff : OffBase env m.M)
       let σ : Nat → V := strVars (natLitVal m.M n) (byteListVal m.M l)
       have hx := var_val (M := m.M) (φ := fun _ => 0) (σ := σ)
         (i := 0) (v := natLitVal m.M n) (ty := .const ConLeche.natName []) rfl
-      exact fr.step m.wf hinf hde f3 (by decide) (by decide) (Or.inr ⟨_, _, rfl⟩)
+      exact fr.step f3 (by decide) (by decide) (Or.inr ⟨_, _, rfl⟩)
         (σ := σ) (fr.natMem n) (byteListVal_mem fr.supp fr.ofNat l) rfl rfl
         (by
           simp only [List.mem_cons, List.not_mem_nil, or_false]
@@ -767,7 +792,7 @@ theorem strValidS_of_certs (m : EnvModel V env) (hoff : OffBase env m.M)
       let σ : Nat → V := strVars (natLitVal m.M n) (byteListVal m.M l)
       have hx := var_val (M := m.M) (φ := fun _ => 0) (σ := σ)
         (i := 0) (v := natLitVal m.M n) (ty := .const ConLeche.natName []) rfl
-      exact fr.step m.wf hinf hde f4 (by decide) (by decide) (Or.inr ⟨_, _, rfl⟩)
+      exact fr.step f4 (by decide) (by decide) (Or.inr ⟨_, _, rfl⟩)
         (σ := σ) (fr.natMem n) (byteListVal_mem fr.supp fr.ofNat l) rfl rfl
         (by
           simp only [List.mem_cons, List.not_mem_nil, or_false]
@@ -781,7 +806,7 @@ theorem strValidS_of_certs (m : EnvModel V env) (hoff : OffBase env m.M)
       let σ : Nat → V := strVars (natLitVal m.M n) (byteListVal m.M l)
       have hx := var_val (M := m.M) (φ := fun _ => 0) (σ := σ)
         (i := 0) (v := natLitVal m.M n) (ty := .const ConLeche.natName []) rfl
-      exact fr.step m.wf hinf hde f5 (by decide) (by decide) (Or.inr ⟨_, _, rfl⟩)
+      exact fr.step f5 (by decide) (by decide) (Or.inr ⟨_, _, rfl⟩)
         (σ := σ) (fr.natMem n) (byteListVal_mem fr.supp fr.ofNat l) rfl rfl
         (by
           simp only [List.mem_cons, List.not_mem_nil, or_false]

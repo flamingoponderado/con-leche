@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.BasisCons
 public import ConLeche.Semantics.DeclRun
+public import ConLeche.Model.Rules.Motive
 import ConLeche.Verify.OfReducePin
 
 public section
@@ -57,6 +58,13 @@ theorem reduceCertVar_fvarLeaves (c : Name) :
     (reduceCertVar c).fvarLeaves = [(0, reduceElemTy c)] := by
   simp [reduceCertVar, reduceElemTy_eq_const c, Expr.fvarLeaves]
 
+/-- **The rows of a reduce pin** (`ReducePinRun` on values): the stored records, and the identity
+certificate's equality. -/
+@[expose] def ReducePinSem (M : Name → List Nat → V) (φ : Name → Nat) (env env₂ : Env)
+    (c : Name) (value : Expr) : Prop :=
+  ConLeche.reduceStoredOk env₂ c = true ∧ ConLeche.reduceElemOk env c = true ∧
+    Rules.DefEqSem M φ 1 (.app value (reduceCertVar c)) (reduceCertVar c)
+
 /-- **`ReduceOps` at a compiler-trust opaque's own install**, from the recorded identity
 certificate; every other stored reduce operation keeps the prefix's law.
 
@@ -68,17 +76,11 @@ theorem reduceOpsS_install (m : EnvModel V env) {cv : ConstantVal} {value' type'
     (hfresh : env.find? cv.name = none)
     (hvf : value'.hasFvar = false) (hvb : value'.looseBVarsBounded 0 = true)
     (φ : Name → Nat)
-    (hdefeq : ∀ {d : Nat} {a b : Expr},
-      ConLeche.isDefEqCore .verified false env d a b = .ok true → Frame d a → Frame d b →
-      ∀ σ : Nat → V, FvarsOk m.M φ σ a → FvarsOk m.M φ σ b →
-        WellDenoted m.M φ σ ρ₀ a → WellDenoted m.M φ σ ρ₀ b →
-        eval m.M φ σ ρ₀ a ≠ pt → eval m.M φ σ ρ₀ b ≠ pt →
-        eval m.M φ σ ρ₀ a = eval m.M φ σ ρ₀ b)
     (hWDv : WellDenoted m.M φ σ₀ ρ₀ value')
     (hmemv : eval m.M φ σ₀ ρ₀ value' ∈ˢ eval m.M φ σ₀ ρ₀ type')
     (hred : reduceOpNames.contains cv.name = true →
-      ConLeche.Semantics.ReducePinRun env
-        (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩)) cv.name value') :
+      ReducePinSem m.M φ env (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩)) cv.name
+        value') :
     ReduceOps (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩))
       (MWith m.M cv.name fun _ => eval m.M φ σ₀ ρ₀ value') := by
   have hag := agreeOn_MWith (M := m.M) (fun _ => eval m.M φ σ₀ ρ₀ value') hfresh
@@ -102,7 +104,7 @@ theorem reduceOpsS_install (m : EnvModel V env) {cv : ConstantVal} {value' type'
   simp only [ConstantVal.matchesPin, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hpin
   have hty := reduceOp_type_eq hcN hpin.2
   subst hty
-  obtain ⟨-, helemOk, -, hrun⟩ := hred (List.contains_iff_mem.mpr hcN)
+  obtain ⟨-, helemOk, hrun⟩ := hred (List.contains_iff_mem.mpr hcN)
   obtain ⟨ciE, hfE, hlpE, htyE⟩ := ConLeche.Verify.reduceElem_sort helemOk
   have hsE : (env.find? (reduceElemName cv.name)).isSome = true := by rw [hfE]; rfl
   refine ⟨by rw [ConLeche.Env.find?_cons_of_isSome hfresh hsE]; exact hsE, ?_⟩
@@ -161,7 +163,7 @@ theorem reduceOpsS_install (m : EnvModel V env) {cv : ConstantVal} {value' type'
   have hmemApp : app (eval m.M φ σ₀ ρ₀ value') x ∈ˢ m.M (reduceElemName cv.name) [] :=
     app_mem_piV hmemv' hx
   refine hET.eq_of_ne_pt hmemApp hx fun h1 h2 => ?_
-  have h := hdefeq hrun hfApp ⟨hwsCert, hbCert, hLCert⟩ σ hσApp hσCert hWDApp hWDCert
+  have h := hrun hfApp ⟨hwsCert, hbCert, hLCert⟩ σ hσApp hσCert hWDApp hWDCert
     (by rw [happ]; exact h1) (by rw [hcertV]; exact h2)
   rw [happ, hcertV] at h
   exact h

@@ -471,7 +471,6 @@ value (`hval`).  A byte's number is graded along the tower entries `byteTowerOk`
 (`htw`), `Nat.mod`'s value by its pinned type (`hmodH`). -/
 theorem byteOpsS_install {M M' : Name → List Nat → V}
     {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
-    (hde : ∀ φ, DefEqClaimV env M φ)
     (hprev : ByteOps env M) (hnh : NatHeads env M)
     (hct : ∀ n ci, env.find? n = some ci → ConstTy M ci)
     (htow : ∀ φ, TowerOk env M φ)
@@ -483,7 +482,7 @@ theorem byteOpsS_install {M M' : Name → List Nat → V}
     (hself : ConLeche.byteOpStoredOk (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c
       = true)
     (htw : ConLeche.byteOpTowerOk env c = true)
-    (hruns : ConLeche.Semantics.EqsRun env 3
+    (hruns : ∀ φ, EqsSem M φ 3
       ((ConLeche.byteOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c value' eq.1, Expr.substConst0 c value' eq.2)))
     (hvf' : value'.hasFvar = false) (hbv' : value'.looseBVarsBounded 0 = true)
@@ -510,7 +509,7 @@ theorem byteOpsS_install {M M' : Name → List Nat → V}
   have hNs : (env.find? ConLeche.natName).isSome = true := by
     simp only [ConLeche.natLitStored, Bool.and_eq_true] at hnat; exact hnat.1.1
   obtain ⟨f1, f2⟩ := ConLeche.Verify.byteOpEquations_frag hcmem hr (e1, e2) hq
-  have hrun := hruns _ (List.mem_map.mpr ⟨(e1, e2), hq, rfl⟩)
+  have hrun := hruns φ _ (List.mem_map.mpr ⟨(e1, e2), hq, rfl⟩)
   obtain ⟨hga, -, hgo⟩ := ConLeche.byteOpGuard_inv hcmem hg
   rw [← hag _ hUs] at hx
   rw [← hag _ hNs] at hi
@@ -539,7 +538,7 @@ theorem byteOpsS_install {M M' : Name → List Nat → V}
       eval M φ (byteVars x l i) ρ₀ (Expr.substConst0 c value' e1) =
         eval M φ (byteVars x l i) ρ₀ (Expr.substConst0 c value' e2) :=
     fun o1 o2 ⟨g1, m1⟩ ⟨g2, m2⟩ =>
-      hNty.eq_of_ne_pt m1 m2 (hde φ hrun ⟨hw1, hb1, hL1⟩ ⟨hw2, hb2, hL2⟩ (byteVars x l i) o1 o2 g1 g2)
+      hNty.eq_of_ne_pt m1 m2 (hrun ⟨hw1, hb1, hL1⟩ ⟨hw2, hb2, hL2⟩ (byteVars x l i) o1 o2 g1 g2)
   -- the installing operation's value, in its pinned type
   obtain ⟨cv, v, hint', hfc, -, hty⟩ := ConLeche.Verify.byteOpStoredOk_inv hself
   rw [ConLeche.Env.find?_cons, ite_eq_left

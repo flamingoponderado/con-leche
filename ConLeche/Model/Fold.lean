@@ -1,12 +1,14 @@
 module
 
 import ConLeche.Model.Capstone
+public import ConLeche.Verify.DivModInv
+public import ConLeche.Verify.StrCertInv
 public import ConLeche.Model.ProofLeaves
 public import ConLeche.Model.Cover
 public import ConLeche.Model.BasisAtBlock
 public import ConLeche.Model.AxiomPin
 import ConLeche.Model.ReduceOps
-import ConLeche.Model.DivModCert
+public import ConLeche.Model.DivModCert
 import ConLeche.Model.ByteEqs
 public import ConLeche.Semantics.Bridge.Sound
 public import ConLeche.Semantics.DeclWF
@@ -14,8 +16,8 @@ import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.BasisBlock
-import ConLeche.Model.StrCert
-import ConLeche.Model.OfListCert
+public import ConLeche.Model.StrCert
+public import ConLeche.Model.OfListCert
 import ConLeche.Verify.Cached.PushChain
 
 public section
@@ -450,25 +452,46 @@ theorem newProofs_quot {k : ConLeche.QuotKind} {cv : ConstantVal} {env₂ : Env}
       generalize ConLeche.quotLifted _ cv = b at hk
       cases b <;> exact nomatch hk
 
-/-- **The `def` step.** -/
-theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {env₂ : Env}
-    (hR : DeclDefnRun env cv value hint env₂) (hwf₂ : EnvWF env₂)
-    (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
-    StepS V env m.M env₂ := by
-  have hR₀ := hR
-  obtain ⟨type', value', hcv, hvfr, rfl, hnatc, hbytec, hdmc, hslc, hcnc⟩ := hR
-  obtain ⟨hfind, -, hlbt, hitf, hann, -, htr, ⟨stype, u, hst, hens⟩, -⟩ := hcv
-  obtain ⟨hvlb, hvhf, hannv, hvp, -, ⟨vtype, hvrun, hvde⟩⟩ := hvfr
-  subst hann; subst value'
-  have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
-  have hcl := harvestClaims m hoff
-  -- the value's rows at every level assignment
-  have hrow : ∀ φ : Name → Nat, WellDenoted m.M φ σ₀ ρ₀ value ∧
-      eval m.M φ σ₀ ρ₀ value ∈ˢ eval m.M φ σ₀ ρ₀ cv.type := by
-    intro φ
-    have hT := sortRow (hcl φ) m.wf hst hens hitf hlbt
-    exact valueRow (hcl φ) m.wf hvrun hvde hvhf hvlb hitf hlbt ⟨hT.1, IsTy_of_mem_univ hT.2⟩
+/-- **The rows of a certified definition's gate** (the five conditional clauses of
+`DeclDefnRun` on values): what the install of a name whose laws the literal rules read needs of
+its checks, in the environment before it. -/
+structure GateSem (M : Name → List Nat → V) (env : Env) (cv : ConstantVal) (value : Expr)
+    (hint : ReducibilityHint) : Prop where
+  nat : cv.name ∈ ConLeche.natOpNames →
+    ConLeche.natOpGuard (env.consC (defnC cv value hint)) cv.name = true ∧
+    ConLeche.natOpStoredOk (env.consC (defnC cv value hint)) cv.name = true ∧
+    ∀ φ, EqsSem M φ 2 ((ConLeche.natOpEquations 0 cv.name).map fun eq =>
+      (Expr.substConst0 cv.name value eq.1, Expr.substConst0 cv.name value eq.2))
+  byte : cv.name ∈ ConLeche.byteOpNames →
+    ConLeche.byteOpGuard (env.consC (defnC cv value hint)) cv.name = true ∧
+    ConLeche.byteOpStoredOk (env.consC (defnC cv value hint)) cv.name = true ∧
+    ConLeche.byteOpTowerOk env cv.name = true ∧
+    ∀ φ, EqsSem M φ 3 ((ConLeche.byteOpEquations 0 cv.name).map fun eq =>
+      (Expr.substConst0 cv.name value eq.1, Expr.substConst0 cv.name value eq.2))
+  dm : cv.name ∈ ConLeche.natDivModNames →
+    ConLeche.divModEnvGuard (env.consC (defnC cv value hint)) cv.name = true ∧
+    ∃ prs : List Expr, ConLeche.CertRuns (CertSem M (fun _ => 0) env cv.name value)
+      (ConLeche.divModCertStmts cv.name) prs
+  sl : cv.name = ConLeche.stringOfListName →
+    ConLeche.ofListEnvOk env (env.consC (defnC cv value hint)) ConLeche.stringOfListName = true ∧
+    ∃ prs : List Expr, ConLeche.TeleCertRuns (TeleCertSem M (fun _ => 0) env)
+      (ConLeche.ofListCertStmts value) prs
+  cn : cv.name = ConLeche.charOfNatName →
+    ConLeche.ofListEnvOk env (env.consC (defnC cv value hint)) ConLeche.charOfNatName = true ∧
+    ∃ prs : List Expr, ConLeche.TeleCertRuns (TeleCertSem M (fun _ => 0) env)
+      (ConLeche.charOfNatCertStmts value) prs
+
+/-- **The laws other tiers own at a definition's cons**, from its rows and its gate's. -/
+theorem ownedLawsS_defn (m : EnvModel V env) {cv : ConstantVal} {value : Expr}
+    {hint : ReducibilityHint} (hfresh : env.find? cv.name = none)
+    (hwf₂ : EnvWF (env.consC (defnC cv value hint)))
+    (hvlb : value.looseBVarsBounded 0 = true) (hvhf : value.hasFvar = false)
+    (hvp : value.allLevelParamsDefined cv.levelParams = true)
+    (hrow : ∀ φ : Name → Nat, WellDenoted m.M φ σ₀ ρ₀ value ∧
+      eval m.M φ σ₀ ρ₀ value ∈ˢ eval m.M φ σ₀ ρ₀ cv.type)
+    (g : GateSem m.M env cv value hint) :
+    OwnedLaws (env.consC (defnC cv value hint))
+      (MWith m.M cv.name (valueLeaf m.M cv.levelParams value)) := by
   let L := valueLeaf m.M cv.levelParams value
   have hag := agreeOn_MWith (M := m.M) L hfresh
   -- a literal operation is level-free, so its leaf is its value at every assignment
@@ -511,41 +534,81 @@ theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover 
   have hnk : (∀ cv₁ mI, defnC cv value hint ≠ .indInfo cv₁ mI) ∧
       ∀ cv₁ a b iT, defnC cv value hint ≠ .ctorInfo cv₁ a b iT :=
     ⟨fun _ _ h => (nomatch h), fun _ _ _ _ h => nomatch h⟩
-  have hown : OwnedLaws (env.consC (defnC cv value hint)) (MWith m.M cv.name L) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, recRulesS_cons_fresh consTransport m hfresh hwf₂ hag
-        fun _ _ _ _ _ h => (nomatch h),
-      consTransport.tower_ok m (c₀ := defnC cv value hint) hfresh hwf₂ hag⟩
-    · by_cases hop : cv.name ∈ ConLeche.natOpNames
-      · obtain ⟨hg2, hself, hruns⟩ := hnatc (List.contains_iff_mem.mpr hop)
-        have hs : ConLeche.natLitSupported env = true :=
-          natLitSupported_consC_back hnk (ConLeche.natOpGuard_inv hg2).1
-        exact natOpsS_install (fun φ => defEqClaimV m hoff φ) m.laws.nat_ops m.laws.div_mod
-          m.laws.nat_heads (fun _ _ hf => m.constTyS hf) hop hfresh hs hg2 hself hruns hvhf hvlb
-          (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag (hval hself)
-      · exact consTransport.nat_ops m hfresh hwf₂ hag hop
-    · by_cases hdm : cv.name ∈ ConLeche.natDivModNames
-      · obtain ⟨hgenv, ps, -, -, hcerts⟩ := hdmc (List.contains_iff_mem.mpr hdm)
-        exact divModS_install m.wf (fun φ => inferClaimV m hoff φ) (fun φ => defEqClaimV m hoff φ)
-          m.laws.div_mod m.laws.nat_ops m.laws.eq_law m.laws.basis_pinned
-          (fun _ _ hf => m.constTyS hf) hdm hfresh hgenv hcerts hvhf hvlb
-          (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag
-          (hval (ConLeche.divModEnvGuard_inv hgenv).2.1)
-      · exact consTransport.div_mod m hfresh hwf₂ hag hdm
-    · by_cases hbo : cv.name ∈ ConLeche.byteOpNames
-      · obtain ⟨hg2, hself, htw, hruns⟩ := hbytec (List.contains_iff_mem.mpr hbo)
-        exact byteOpsS_install (fun φ => defEqClaimV m hoff φ) m.laws.byte_ops m.laws.nat_heads
-          (fun _ _ hf => m.constTyS hf) m.laws.tower_ok (fun _ hf => natModHeadS m hf) hbo hfresh
-          hg2 hself htw hruns hvhf hvlb
-          (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag (hvalB hself)
-      · exact consTransport.byte_ops m hfresh hwf₂ hag hbo
-    · by_cases hsl : cv.name = ConLeche.stringOfListName
-      · exact strOfListLawS_install m hoff hsl hfresh (hslc hsl) hvhf hvlb
-          (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag hvalG
-      · exact consTransport.str_of_list m hfresh hwf₂ hag hsl
-    · by_cases hcn : cv.name = ConLeche.charOfNatName
-      · exact charOfNatLawS_install m hoff hcn hfresh (hcnc hcn) hvhf hvlb
-          (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag hvalG
-      · exact consTransport.char_of_nat m hfresh hwf₂ hag hcn
+  refine ⟨?_, ?_, ?_, ?_, ?_, recRulesS_cons_fresh consTransport m hfresh hwf₂ hag
+      fun _ _ _ _ _ h => (nomatch h),
+    consTransport.tower_ok m (c₀ := defnC cv value hint) hfresh hwf₂ hag⟩
+  · by_cases hop : cv.name ∈ ConLeche.natOpNames
+    · obtain ⟨hg2, hself, hruns⟩ := g.nat hop
+      have hs : ConLeche.natLitSupported env = true :=
+        natLitSupported_consC_back hnk (ConLeche.natOpGuard_inv hg2).1
+      exact natOpsS_install m.laws.nat_ops m.laws.div_mod
+        m.laws.nat_heads (fun _ _ hf => m.constTyS hf) hop hfresh hs hg2 hself hruns hvhf hvlb
+        (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag (hval hself)
+    · exact consTransport.nat_ops m hfresh hwf₂ hag hop
+  · by_cases hdm : cv.name ∈ ConLeche.natDivModNames
+    · obtain ⟨hgenv, prs, hcerts⟩ := g.dm hdm
+      exact divModS_install
+        m.laws.div_mod m.laws.nat_ops m.laws.eq_law m.laws.basis_pinned
+        (fun _ _ hf => m.constTyS hf) hdm hfresh hgenv hcerts hvhf hvlb
+        (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag
+        (hval (ConLeche.divModEnvGuard_inv hgenv).2.1)
+    · exact consTransport.div_mod m hfresh hwf₂ hag hdm
+  · by_cases hbo : cv.name ∈ ConLeche.byteOpNames
+    · obtain ⟨hg2, hself, htw, hruns⟩ := g.byte hbo
+      exact byteOpsS_install m.laws.byte_ops m.laws.nat_heads
+        (fun _ _ hf => m.constTyS hf) m.laws.tower_ok (fun _ hf => natModHeadS m hf) hbo hfresh
+        hg2 hself htw hruns hvhf hvlb
+        (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag (hvalB hself)
+    · exact consTransport.byte_ops m hfresh hwf₂ hag hbo
+  · by_cases hsl : cv.name = ConLeche.stringOfListName
+    · obtain ⟨hgE, prs, hruns⟩ := g.sl hsl
+      exact strOfListLawS_install m hsl hfresh hgE hruns hvhf hvlb
+        (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag hvalG
+    · exact consTransport.str_of_list m hfresh hwf₂ hag hsl
+  · by_cases hcn : cv.name = ConLeche.charOfNatName
+    · obtain ⟨hgE, prs, hruns⟩ := g.cn hcn
+      exact charOfNatLawS_install m hcn hfresh hgE hruns hvhf hvlb
+        (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag hvalG
+    · exact consTransport.char_of_nat m hfresh hwf₂ hag hcn
+
+/-- **The `def` step.** -/
+theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+    {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {env₂ : Env}
+    (hR : DeclDefnRun env cv value hint env₂) (hwf₂ : EnvWF env₂)
+    (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
+    StepS V env m.M env₂ := by
+  have hR₀ := hR
+  obtain ⟨type', value', hcv, hvfr, rfl, hnatc, hbytec, hdmc, hslc, hcnc⟩ := hR
+  obtain ⟨hfind, -, hlbt, hitf, hann, -, htr, ⟨stype, u, hst, hens⟩, -⟩ := hcv
+  obtain ⟨hvlb, hvhf, hannv, hvp, -, ⟨vtype, hvrun, hvde⟩⟩ := hvfr
+  subst hann; subst value'
+  have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
+  have hcl := harvestClaims m hoff
+  -- the value's rows at every level assignment
+  have hrow : ∀ φ : Name → Nat, WellDenoted m.M φ σ₀ ρ₀ value ∧
+      eval m.M φ σ₀ ρ₀ value ∈ˢ eval m.M φ σ₀ ρ₀ cv.type := by
+    intro φ
+    have hT := sortRow (hcl φ) m.wf hst hens hitf hlbt
+    exact valueRow (hcl φ) m.wf hvrun hvde hvhf hvlb hitf hlbt ⟨hT.1, IsTy_of_mem_univ hT.2⟩
+  let L := valueLeaf m.M cv.levelParams value
+  have hag := agreeOn_MWith (M := m.M) L hfresh
+  have hcs := fun {st : List Expr × Expr} {p : Expr} =>
+    CertSem.of_facts (c := cv.name) (annVal := value) (st := st) (proof := p) m.wf
+      (inferClaimV m hoff fun _ => 0) (defEqClaimV m hoff fun _ => 0)
+  have hts := fun {st : List Expr × Expr} {p : Expr} =>
+    TeleCertSem.of_facts (st := st) (proof := p) m.wf
+      (inferClaimV m hoff fun _ => 0) (defEqClaimV m hoff fun _ => 0)
+  have hown := ownedLawsS_defn m hfresh hwf₂ hvlb hvhf hvp hrow
+    { nat := fun h => have ⟨h1, h2, h3⟩ := hnatc (List.contains_iff_mem.mpr h)
+        ⟨h1, h2, fun φ => DefEqClaimV.eqs (defEqClaimV m hoff φ) h3⟩
+      byte := fun h => have ⟨h1, h2, h3, h4⟩ := hbytec (List.contains_iff_mem.mpr h)
+        ⟨h1, h2, h3, fun φ => DefEqClaimV.eqs (defEqClaimV m hoff φ) h4⟩
+      dm := fun h => have ⟨h1, _, _, _, h2⟩ := hdmc (List.contains_iff_mem.mpr h)
+        ⟨h1, _, certRuns_mono (fun _ _ => hcs) (ConLeche.checkDivModCerts_inv h2)⟩
+      sl := fun h => have ⟨h1, _, _, h2⟩ := hslc h
+        ⟨h1, _, teleCertRuns_mono (fun _ _ => hts) (ConLeche.checkTeleCerts_inv h2)⟩
+      cn := fun h => have ⟨h1, _, _, h2⟩ := hcnc h
+        ⟨h1, _, teleCertRuns_mono (fun _ _ => hts) (ConLeche.checkTeleCerts_inv h2)⟩ }
   obtain ⟨-, m', hM', hL, hpt⟩ := harvestDefn m hR₀ hwf₂ hnres hcl hown
     (consTransport.lfp m hfresh hwf₂ hag)
   have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact hag
@@ -595,8 +658,8 @@ theorem opaqueReduceStep (m : EnvModel V env) (hoff : OffBase env m.M)
   have hT := sortRow (hcl φ₀) m.wf hst hens hitf hlbt
   have hrow := valueRow (hcl φ₀) m.wf hvrun hvde hvhf hvlb hitf hlbt
     ⟨hT.1, IsTy_of_mem_univ hT.2⟩
-  have hR' := reduceOpsS_install m hfresh hvhf hvlb φ₀ (defEqClaimV m hoff φ₀) hrow.1 hrow.2
-    hredRun
+  have hR' := reduceOpsS_install m hfresh hvhf hvlb φ₀ hrow.1 hrow.2
+    fun h => have ⟨h1, h2, _, h3⟩ := hredRun h; ⟨h1, h2, DefEqClaimV.sem (defEqClaimV m hoff φ₀) h3⟩
   -- the operation is level-free (its pin)
   obtain ⟨hstored, -, -, -⟩ := hredRun hred
   have hlp : cv.levelParams = [] := by
@@ -740,9 +803,8 @@ theorem find?_pushDelta_of_fresh {env : Env} {L : List ConstantInfo} {Q : List P
 table after it; any other declaration keeps `String`'s table (a declaration's tables are its own
 formers', fresh). -/
 theorem strLawS_step {env env₂ : Env} {d : Declaration} (m : EnvModel V env)
-    (hoff : OffBase env m.M)
     (hstr : ConLeche.declStoresString d = true →
-      ConLeche.Semantics.StrCertRun env ∧ ConLeche.strGateOk env₂ = true)
+      StrCertRows m.M env ∧ ConLeche.strGateOk env₂ = true)
     (hpush : env₂ = env.pushDelta (declConstants d) (declTables d))
     (hfr : ∀ c ∈ declConstants d, env.find? c.name = none) :
     ∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M' := by
@@ -768,7 +830,7 @@ theorem strLawS_step {env env₂ : Env} {d : Declaration} (m : EnvModel V env)
     rw [hfV] at hV
     refine ⟨hst₂, by rw [hkeep _ _ hfV]; exact hV, fun s => ?_⟩
     rw [← hag _ (by rw [hfV]; rfl), ← (ConLeche.Sem.byteLitOk_congr hag hbs s.toUTF8).2]
-    exact strValidS_of_certs m hoff hrun s
+    exact strValidS_of_certs m hrun s
   · -- `String` was stored before, and its table is kept
     have hS₂ := ConLeche.strTableOk_stored ht
     have hS : (env.find? ConLeche.stringName).isSome = true := by
@@ -831,7 +893,7 @@ theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
     obtain ⟨⟨m', h1, h2, h3⟩, hN'⟩ := h
     exact ⟨⟨m', fun n hn => (hag0 n hn).trans (h1 n hn), h2, h3⟩, hN'⟩
   obtain ⟨hnames, hrun, hstrRun⟩ := hrun
-  have hstrL := strLawS_step m₀ hoff hstrRun hpush hfr
+  have hstrL := strLawS_step m₀ (fun h => ⟨.of_run m₀ hoff (hstrRun h).1, (hstrRun h).2⟩) hpush hfr
   cases d with
   | defnDecl cv value hint =>
     have hnres : ConLeche.reservedBasisNames.contains cv.name = false := by
