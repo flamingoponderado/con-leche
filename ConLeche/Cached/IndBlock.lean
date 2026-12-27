@@ -74,14 +74,14 @@ def checkBlockTelesC (fe : FEnv) (nP : Nat) :
     pure (r :: rs)
 
 /-- The cached `checkBlockDomsAt`. -/
-def checkBlockDomsAtC (fe : FEnv) (off : Nat) (fvs doms : List Expr) : Nat → CheckCM Unit
+def checkBlockDomsAtC (fe : FEnv) (off : Nat) (ds doms : List Expr) : Nat → CheckCM Unit
   | 0 => pure ()
   | j + 1 => do
-    let a ← unwrapOr fvs[j]? (.internal "block: domain index")
+    let a ← unwrapOr ds[j]? (.internal "block: domain index")
     let b ← unwrapOr doms[j]? (.internal "block: domain index")
-    unless ← defeqI mode fe false checkFuel (off + j) a.fvarTypeD b do
+    unless ← defeqI mode fe false checkFuel (off + j) a b do
       throw (.invalid "parameters of all inductive datatypes must match")
-    checkBlockDomsAtC fe off fvs doms j
+    checkBlockDomsAtC fe off ds doms j
 
 /-- The cached `checkBlockAgree`: the telescopes opened by
 `openPisAtFvarsC`. -/
@@ -91,10 +91,8 @@ def checkBlockAgreeC (fe : FEnv) (nP : Nat) (cvTa0 : ConstantVal) (s0 : Level) :
   | (cvTa, s) :: rest => do
     let tq0 ← unwrapOr (openPisAtFvarsC nP cvTa0.type 0)
       (.internal "block: type former telescope")
-    let tq ← unwrapOr (openPisAtFvarsC nP cvTa.type 0)
+    let tq ← unwrapOr (Expr.instPisAt tq0.1 cvTa.type)
       (.invalid "parameters of all inductive datatypes must match")
-    unless tq.1.length == tq0.1.length do
-      throw (.invalid "parameters of all inductive datatypes must match")
     checkBlockDomsAtC mode fe 0 tq.1 (tq0.1.map Expr.fvarTypeD) nP
     unless Level.isEquiv s s0 do
       throw (.invalid "mutually inductive types must live in the same universe")
@@ -115,14 +113,14 @@ def checkBlockIndsC (fe : FEnv) (p : BlockShape) (isRec : Bool) :
 /-! ## Stage 1b: the constructors -/
 
 /-- The cached `checkStructDomsAt`, over arrays. -/
-def checkStructDomsAtC (fe : FEnv) (off : Nat) (fvs doms : Array Expr) : Nat → CheckCM Unit
+def checkStructDomsAtC (fe : FEnv) (off : Nat) (ds doms : Array Expr) : Nat → CheckCM Unit
   | 0 => pure ()
   | j + 1 => do
-    let a ← unwrapOr fvs[j]? (.internal "direct structure: domain index")
+    let a ← unwrapOr ds[j]? (.internal "direct structure: domain index")
     let b ← unwrapOr doms[j]? (.internal "direct structure: domain index")
-    unless ← defeqI mode fe false checkFuel (off + j) a.fvarTypeD b do
+    unless ← defeqI mode fe false checkFuel (off + j) a b do
       throw (.notImplemented "direct structure: binder domain mismatch")
-    checkStructDomsAtC fe off fvs doms j
+    checkStructDomsAtC fe off ds doms j
 
 /-- The cached `checkStructFieldSortsI`, over an array of field variables. -/
 def checkStructFieldSortsC (fe : FEnv) (isProp large : Bool) (s : Level) (nP : Nat)
@@ -152,16 +150,16 @@ def checkSumCtorC (fe₀ fe : FEnv) (T : Name) (lps : List Name) (nP nIdx : Nat)
     (.notImplemented "direct sum: constructor telescope")
   unless structCtorResidOk T lps nP nF nIdx cbody do
     throw (.invalid "direct sum: invalid constructor return type")
-  let cq ← unwrapOr (openPisAtFvarsC nP cvC.type 0)
-    (.notImplemented "direct sum: constructor telescope")
   let tq ← unwrapOr (openPisAtFvarsC nP cvTa.type 0)
     (.notImplemented "direct sum: type former telescope")
+  let cq ← unwrapOr (Expr.instPisAt tq.1 cvC.type)
+    (.notImplemented "direct sum: constructor telescope")
   checkStructDomsAtC mode fe 0 cq.1.toArray (tq.1.map Expr.fvarTypeD).toArray nP
   let xq ← unwrapOr (openPisAtFvarsC nF cq.2 nP)
     (.notImplemented "direct sum: constructor field telescope")
   let args := Expr.getAppArgsC xq.2
   unless xq.2.getAppFn == Expr.const T (lps.map .param) &&
-      args.take nP == cq.1 && args.length == nP + nIdx do
+      args.take nP == tq.1 && args.length == nP + nIdx do
     throw (.notImplemented "direct sum: opened constructor residual")
   unless xq.1.all fun x => constsResolveFC fe₀ x.fvarTypeD do
     throw (.notImplemented "direct sum: field domain after the block")

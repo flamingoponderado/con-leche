@@ -104,13 +104,13 @@ theorem checkBlockTelesS_spec (henv : EnvWF env) {nP : Nat} :
       vcgen [checkBlockTeles, checkBlockTeleS_spec henv, ih] <;> finish
 
 theorem checkBlockDomsAtS_spec (henv : EnvWF env) {off : Nat}
-    {fvs doms : List Expr}
-    (hc : ∀ (i : Nat) (x : Expr), fvs[i]? = some x → WScoped (off + i) (Expr.fvarTypeD x))
+    {ds doms : List Expr}
+    (hc : ∀ (i : Nat) (x : Expr), ds[i]? = some x → WScoped (off + i) x)
     (ht : ∀ (i : Nat) (x : Expr), doms[i]? = some x → WScoped (off + i) x) :
     ∀ {j : Nat} {s₀ : CState}, CSOK .verified false env s₀ →
-      ⦃fun s => s = s₀⦄ checkBlockDomsAt (sharedOpsC .verified (mkFEnv env)) env off fvs doms j
+      ⦃fun s => s = s₀⦄ checkBlockDomsAt (sharedOpsC .verified (mkFEnv env)) env off ds doms j
       ⦃fun v s' => CSOK .verified false env s' ∧
-        (checkBlockDomsAt (pureOps .verified) env off fvs doms j) = .ok v; ⊤⦄ := by
+        (checkBlockDomsAt (pureOps .verified) env off ds doms j) = .ok v; ⊤⦄ := by
   intro j
   induction j with
   | zero =>

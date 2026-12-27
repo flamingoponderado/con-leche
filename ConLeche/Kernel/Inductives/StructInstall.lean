@@ -28,25 +28,24 @@ binder domains against the constructor's.
 -/
 
 /-- The reference kernels' binder-domain comparisons, run binder by
-binder **at its own frame**: the `j`-th opened variable's annotation
+binder **at its own frame**: the `j`-th domain of the one telescope
 against the `j`-th expected domain, at frame `off + j`.
 
 Domain `j` is scoped at `off + j` — it mentions the binders before it
 and nothing else — so that frame is exactly the context the references
-compare it in, with those binders in scope and no more.  Because each
-telescope is opened at its **own** variables, neither side's
-annotations are borrowed from the other, which is what lets the model's
-walks carry their own frame conditions at every stage.  Walks from the
-last binder to the first. -/
+compare it in, with those binders in scope and no more.  Both telescopes
+are read at **one** list of variables, the expected telescope's own
+(official's `m_params`), so a frame has one annotation per variable.
+Walks from the last binder to the first. -/
 def checkStructDomsAt (ops : CheckerOps m) (env : Env) (off : Nat)
-    (fvs doms : List Expr) : Nat → m Unit
+    (ds doms : List Expr) : Nat → m Unit
   | 0 => pure ()
   | j + 1 => do
-    let a ← unwrapOr fvs[j]? (.internal "direct structure: domain index")
+    let a ← unwrapOr ds[j]? (.internal "direct structure: domain index")
     let b ← unwrapOr doms[j]? (.internal "direct structure: domain index")
-    unless ← ops.isDefEq env (off + j) a.fvarTypeD b do
+    unless ← ops.isDefEq env (off + j) a b do
       throw (.notImplemented "direct structure: binder domain mismatch")
-    checkStructDomsAt ops env off fvs doms j
+    checkStructDomsAt ops env off ds doms j
 
 /-- Stage 5: **the projection table's checks** (task #175 S1).  One table per
 structure, in the environment's table component (task #362), read off the block by `blockTables`

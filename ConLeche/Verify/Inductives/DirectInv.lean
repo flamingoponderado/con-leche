@@ -192,11 +192,11 @@ theorem blockTables_getD_names (p : BlockShape) {t : ProjTable}
 
 /-- `checkStructDomsAt`, inverted: every position below the walk's
 bound carries a successful `isDefEqCore` at its own frame. -/
-theorem checkStructDomsAt_inv {env : Env} {off : Nat} {fvs doms : List Expr} :
+theorem checkStructDomsAt_inv {env : Env} {off : Nat} {ds doms : List Expr} :
     ∀ {j : Nat},
-      checkStructDomsAt ops env off fvs doms j = .ok () →
-      ∀ i, i < j → ∃ a b, fvs[i]? = some a ∧ doms[i]? = some b ∧
-        ops.isDefEq env (off + i) (Expr.fvarTypeD a) b = .ok true
+      checkStructDomsAt ops env off ds doms j = .ok () →
+      ∀ i, i < j → ∃ a b, ds[i]? = some a ∧ doms[i]? = some b ∧
+        ops.isDefEq env (off + i) a b = .ok true
   | 0, _, i, hi => absurd hi (Nat.not_lt_zero _)
   | j + 1, h, i, hi => by
     unfold checkStructDomsAt at h
@@ -206,7 +206,7 @@ theorem checkStructDomsAt_inv {env : Env} {off : Nat} {fvs doms : List Expr} :
     have hb' := unwrapOr_ok hb
     try simp only at h
     obtain ⟨c, hc, h⟩ := exceptBind_ok h
-    have hc' : ops.isDefEq env (off + j) (Expr.fvarTypeD a) b = .ok c := hc
+    have hc' : ops.isDefEq env (off + j) a b = .ok c := hc
     cases c with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -341,7 +341,8 @@ theorem checkStructFieldSortsI_inv {env : Env} {isProp large : Bool}
         exact nomatch h0
 
 /-- **What an accepting constructor check establishes**, with the fields' sorts: the ordinary
-constant check, the result shape, the parameters' pins, the opened telescope and its fields' sorts. -/
+constant check, the result shape, the parameters read at the type former's variables with their pins,
+the opened fields and their sorts. -/
 abbrev SumCtorRun (ops : CheckerOps CheckM) (env₀ env : Env) (T : Name) (lps : List Name)
     (nP nIdx : Nat) (resSort : Level) (isProp large : Bool) (cvC : ConstantVal) (nF : Nat)
     (cvTa cvCa : ConstantVal) (sorts : List Level) : Prop :=
@@ -349,14 +350,14 @@ abbrev SumCtorRun (ops : CheckerOps CheckM) (env₀ env : Env) (T : Name) (lps :
   (∃ cbs es, cvCa.type.stripPis (nP + nF)
     = some (cbs, Expr.mkAppN (.const T (lps.map .param)) (structPsAt nF nP ++ es)) ∧
     es.length = nIdx) ∧
-  ∃ (fvsP : List Expr) (crest : Expr) (tfvs : List Expr) (trest : Expr)
+  ∃ (tfvs : List Expr) (trest : Expr) (ds : List Expr) (crest : Expr)
     (xFvs : List Expr) (idxArgs : List Expr),
-    openPisAtFvars nP cvCa.type 0 = some (fvsP, crest) ∧
     openPisAtFvars nP cvTa.type 0 = some (tfvs, trest) ∧
-    checkStructDomsAt ops env 0 fvsP
+    Expr.instPisAt tfvs cvCa.type = some (ds, crest) ∧
+    checkStructDomsAt ops env 0 ds
       (tfvs.map Expr.fvarTypeD) nP = .ok () ∧
     openPisAtFvars nF crest nP
-      = some (xFvs, Expr.mkAppN (.const T (lps.map .param)) (fvsP ++ idxArgs)) ∧
+      = some (xFvs, Expr.mkAppN (.const T (lps.map .param)) (tfvs ++ idxArgs)) ∧
     idxArgs.length = nIdx ∧
     (∀ x ∈ xFvs, x.fvarTypeD.constsResolve env₀ = true) ∧
     (∀ e ∈ idxArgs, e.constsResolve env₀ = true) ∧
@@ -380,12 +381,12 @@ theorem checkSumCtor_inv {env₀ env : Env} {T : Name} {lps : List Name}
   by_cases hc : structCtorResidOk T lps nP nF nIdx cbody = true
   case neg => rw [ite_eq_right hc] at h; close_throw
   rw [ite_eq_left hc] at h
-  obtain ⟨cq, hcq, h⟩ := exceptBind_ok h
-  have hcq' := unwrapOr_ok hcq
-  obtain ⟨fvsP, crest⟩ := cq
   obtain ⟨tq, htq, h⟩ := exceptBind_ok h
   have htq' := unwrapOr_ok htq
   obtain ⟨tfvs, trest⟩ := tq
+  obtain ⟨cq, hcq, h⟩ := exceptBind_ok h
+  have hcq' := unwrapOr_ok hcq
+  obtain ⟨ds, crest⟩ := cq
   try simp only at h
   obtain ⟨u, hdoms, h⟩ := exceptBind_ok h
   obtain ⟨xq, hxq, h⟩ := exceptBind_ok h
@@ -393,7 +394,7 @@ theorem checkSumCtor_inv {env₀ env : Env} {T : Name} {lps : List Name}
   obtain ⟨xFvs, xrest⟩ := xq
   try simp only at h
   by_cases h2 : (xrest.getAppFn == Expr.const T (lps.map .param) &&
-      xrest.getAppArgs.take nP == fvsP && xrest.getAppArgs.length == nP + nIdx) = true
+      xrest.getAppArgs.take nP == tfvs && xrest.getAppArgs.length == nP + nIdx) = true
   case neg => rw [ite_eq_right h2] at h; close_throw
   rw [ite_eq_left h2] at h
   by_cases h3 : (xFvs.all fun x => Expr.constsResolve env₀ x.fvarTypeD) = true
@@ -408,8 +409,8 @@ theorem checkSumCtor_inv {env₀ env : Env} {T : Name} {lps : List Name}
   simp only [Bool.and_eq_true, beq_iff_eq] at h2
   obtain ⟨es, hes, hesl⟩ := residual_shape hc.1.1 hc.2 hc.1.2
   refine ⟨sorts, ⟨rfl, hccv₀⟩, ⟨cbs, es, by rw [hq', hes], hesl⟩,
-    fvsP, crest, tfvs, trest, xFvs, xrest.getAppArgs.drop nP,
-    hcq', htq', by cases u; exact hdoms, ?_, ?_, ?_, ?_, hsorts⟩
+    tfvs, trest, ds, crest, xFvs, xrest.getAppArgs.drop nP,
+    htq', hcq', by cases u; exact hdoms, ?_, ?_, ?_, ?_, hsorts⟩
   · rw [hxq']
     congr 1
     rw [← h2.1.2, List.take_append_drop, ← h2.1.1, Expr.mkAppN_getApp]

@@ -6,6 +6,7 @@ import ConLeche.Model.Inductives.PosDerivAcc
 public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Rules.OpenKit
+public import ConLeche.Model.Inductives.InstTele
 import ConLeche.Model.Env.BlockLfpTup
 import ConLeche.Model.Inductives.BlockFormers
 public import ConLeche.Model.Inductives.BlockAcc
@@ -19,6 +20,8 @@ import ConLeche.Model.Inductives.PosOcc
 import ConLeche.Verify.Inductives.ReplaceApps
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.IndFrame
+import ConLeche.Verify.Inductives.RecCheckRun
+import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.PropReadInst
 
 public section
@@ -97,22 +100,6 @@ section Open
 
 variable {M : Name → List Nat → V} {φ : Name → Nat}
 
-/-- Setting levels to the values they already hold changes nothing. -/
-theorem setFList_self : ∀ (zs : List V) (σ : Nat → V) (i : Nat),
-    (∀ k, k < zs.length → σ (i + k) = zs.getD k empty) → Rules.setFList σ i zs = σ
-  | [], _, _, _ => Rules.setFList_nil _ _
-  | z :: zs, σ, i, h => by
-    have h0 : setF σ i z = σ := by
-      funext l; unfold setF
-      split
-      · next hl => subst hl; simpa using (h 0 (by simp)).symm
-      · rfl
-    rw [Rules.setFList_cons, h0]
-    exact setFList_self zs σ (i + 1) fun k hk => by
-      have := h (k + 1) (by simp; omega)
-      rw [show i + (k + 1) = i + 1 + k by omega] at this
-      simpa using this
-
 /-- A telescope with the binders opens. -/
 theorem openPisAtFvars_of_stripPis : ∀ (n : Nat) {e : Expr} (i : Nat),
     (e.stripPis n).isSome = true → ∃ fvs r, openPisAtFvars n e i = some (fvs, r)
@@ -126,32 +113,6 @@ theorem openPisAtFvars_of_stripPis : ∀ (n : Nat) {e : Expr} (i : Nat),
   | _ + 1, .const _ _, _, h | _ + 1, .app _ _, _, h | _ + 1, .lam _ _, _, h
   | _ + 1, .letE _ _ _, _, h | _ + 1, .lit _, _, h | _ + 1, .proj _ _ _, _, h => by
     simp [Expr.stripPis] at h
-
-/-- The openers are the variables `i, i + 1, …`, one per binder. -/
-theorem openPisAtFvars_vars : ∀ (n : Nat) {e : Expr} {i : Nat} {fvs : List Expr} {r : Expr},
-    openPisAtFvars n e i = some (fvs, r) →
-      fvs.length = n ∧ ∀ j x, fvs[j]? = some x → ∃ ty, x = Expr.fvar (i + j) ty
-  | 0, e, i, fvs, r, h => by
-    simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨rfl, fun j x hx => nomatch hx⟩
-  | n + 1, .forallE A B, i, fvs, r, h => by
-    simp only [openPisAtFvars] at h
-    split at h
-    · next fvs' r' hop =>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-      obtain ⟨hl, hv⟩ := openPisAtFvars_vars n hop
-      refine ⟨by simp [hl], fun j x hx => ?_⟩
-      cases j with
-      | zero => exact ⟨A, by simpa using hx.symm⟩
-      | succ j =>
-        obtain ⟨ty, hty⟩ := hv j x (by simpa using hx)
-        exact ⟨ty, by rw [hty]; congr 1; omega⟩
-    · exact nomatch h
-  | _ + 1, .bvar _, _, _, _, h | _ + 1, .fvar _ _, _, _, _, h | _ + 1, .sort _, _, _, _, h
-  | _ + 1, .const _ _, _, _, _, h | _ + 1, .app _ _, _, _, _, h | _ + 1, .lam _ _, _, _, _, h
-  | _ + 1, .letE _ _ _, _, _, _, h | _ + 1, .lit _, _, _, _, h
-  | _ + 1, .proj _ _ _, _, _, _, h => by simp [openPisAtFvars] at h
 
 /-- The concrete opening IS an instantiation at its variables. -/
 theorem instPisWith_of_openPisAtFvars : ∀ (n : Nat) {e : Expr} {i : Nat} {fvs : List Expr}
@@ -232,45 +193,6 @@ end Open
 section HoleFrame
 
 variable {M : Name → List Nat → V} {φ : Name → Nat}
-
-theorem fvarsBelow_zero_of_hasFvar {e : Expr} (h : e.hasFvar = false) : Expr.fvarsBelow 0 e := by
-  induction e <;> simp_all [Expr.hasFvar, Expr.fvarsBelow]
-
-/-- A free-variable-free telescope's body reads no free variable. -/
-theorem eval_piBody_fvar_irrel {e : Expr} (h : e.hasFvar = false) (σ σ' : Nat → V) (n : Nat)
-    (ρ : Nat → V) : eval M φ σ ρ (piBody n e) = eval M φ σ' ρ (piBody n e) :=
-  eval_congr_σ (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) ρ
-    (Rules.fvarsBelow_piBody n (fvarsBelow_zero_of_hasFvar h))
-
-theorem WD_piBody_fvar_irrel {e : Expr} (h : e.hasFvar = false) (σ σ' : Nat → V) (n : Nat)
-    (ρ : Nat → V) :
-    WellDenoted M φ σ ρ (piBody n e) ↔ WellDenoted M φ σ' ρ (piBody n e) :=
-  WD_congr_σ (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) ρ
-    (Rules.fvarsBelow_piBody n (fvarsBelow_zero_of_hasFvar h))
-
-/-- **A closed telescope opened at `0`, at a valuation holding a fit at its levels**: the
-openers are placed, and the residual reads as the body under the values. -/
-theorem open_at_fit {T : Expr} {n : Nat} {fvs : List Expr} {r : Expr}
-    (hop : openPisAtFvars n T 0 = some (fvs, r)) (hf : T.hasFvar = false)
-    (hb : T.looseBVarsBounded 0 = true) (hs : (T.stripPis n).isSome = true)
-    (hwd : WellDenoted M φ σ₀ ρ₀ T) {ps : List V}
-    (hfit : FitsS (evalTele M φ σ₀ n ρ₀ T) ps) {σ : Nat → V}
-    (hσ : ∀ l, l < n → σ l = ps.getD l empty) :
-    (∀ x ∈ fvs, FvarsOk M φ σ x) ∧ FvarsOk M φ σ r ∧
-      eval M φ σ ρ₀ r = eval M φ σ₀ (pushList ps ρ₀) (piBody n T) ∧
-      (WellDenoted M φ σ ρ₀ r ↔ WellDenoted M φ σ₀ (pushList ps ρ₀) (piBody n T)) := by
-  have hlen := hfit.length_eq
-  have hfr := frame0_of_closed hf hb
-  have hfit' : FitsS (evalTele M φ σ n ρ₀ T) ps := by
-    rw [evalTele_fvar_irrel σ σ₀ _ _ hf]; exact hfit
-  obtain ⟨-, hσr, hσx, hev, hwdr, -⟩ := Rules.openPisAtFvars_sem n ps σ hop hfr hs hlen
-    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hf))
-    ((WD_fvar_irrel hf σ₀ σ ρ₀).mp hwd) hfit'
-  have hself : Rules.setFList σ 0 ps = σ :=
-    setFList_self ps σ 0 fun k hk => by rw [Nat.zero_add]; exact hσ k (by omega)
-  rw [hself] at hσr hσx hev hwdr
-  refine ⟨hσx, hσr, by rw [hev, eval_piBody_fvar_irrel hf σ σ₀], ?_⟩
-  rw [hwdr, WD_piBody_fvar_irrel hf σ σ₀]
 
 /-- **A hole is placed**: the variable typed by a closed former instantiated at the parameter
 variables, its value a member of the former's body under the parameter values. -/
@@ -625,38 +547,6 @@ theorem walkCrest_canon {p : BlockShape} {find? : Name → Option ConstantInfo}
 /-! ## The canonical crest's shape, from the constructor's concrete opening -/
 
 omit [SetTheory V] in
-theorem stripPis_of_openPisAtFvars : ∀ (n : Nat) {e : Expr} {d : Nat} {xs : List Expr}
-    {r : Expr}, openPisAtFvars n e d = some (xs, r) → (e.stripPis n).isSome = true
-  | 0, _, _, _, _, _ => by simp [Expr.stripPis]
-  | n + 1, .forallE A B, d, xs, r, h => by
-    simp only [openPisAtFvars] at h
-    split at h
-    · next fvs' r' hop =>
-      simp only [Expr.stripPis, Option.isSome_map]
-      exact stripPis_instantiate1_rev n (stripPis_of_openPisAtFvars n hop)
-    · exact nomatch h
-  | _ + 1, .bvar _, _, _, _, h | _ + 1, .fvar _ _, _, _, _, h | _ + 1, .sort _, _, _, _, h
-  | _ + 1, .const _ _, _, _, _, h | _ + 1, .app _ _, _, _, _, h | _ + 1, .lam _ _, _, _, _, h
-  | _ + 1, .letE _ _ _, _, _, _, h | _ + 1, .lit _, _, _, _, h
-  | _ + 1, .proj _ _ _, _, _, _, h => by simp [openPisAtFvars] at h
-where
-  /-- Instantiating at a variable adds no binder. -/
-  stripPis_instantiate1_rev : ∀ (n : Nat) {B : Expr} {d k : Nat} {A : Expr},
-      ((B.instantiate1 (.fvar d A) k).stripPis n).isSome = true → (B.stripPis n).isSome = true
-    | 0, _, _, _, _, _ => by simp [Expr.stripPis]
-    | n + 1, B, d, k, A, h => by
-      cases B with
-      | forallE T C =>
-        simp only [Expr.instantiate1, Expr.stripPis, Option.isSome_map] at h ⊢
-        exact stripPis_instantiate1_rev n h
-      | bvar j =>
-        simp only [Expr.instantiate1] at h
-        split at h
-        · simp [Expr.stripPis] at h
-        · split at h <;> simp [Expr.stripPis] at h
-      | _ => simp [Expr.instantiate1, Expr.stripPis] at h
-
-omit [SetTheory V] in
 /-- An instantiated spine headed by a variable other than the instantiating one was headed by
 it, with as many arguments. -/
 theorem getAppFn_of_instantiate1_fvar {d i : Nat} {A ty : Expr} (hid : i ≠ d) :
@@ -696,7 +586,7 @@ theorem piBody_head_of_open : ∀ (n : Nat) {e : Expr} {d : Nat} {xs : List Expr
     · next fvs' r' hop =>
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
       obtain ⟨ih1, ih2⟩ := piBody_head_of_open n hop hr (by omega)
-      have hsB := stripPis_of_openPisAtFvars.stripPis_instantiate1_rev n
+      have hsB := stripPis_instantiate1_rev n
         (stripPis_of_openPisAtFvars n hop)
       rw [Rules.piBody_instantiate1 _ n 0 hsB, Nat.zero_add] at ih1 ih2
       obtain ⟨h1, h2⟩ := getAppFn_of_instantiate1_fvar (by omega) _ _ ih1
@@ -713,9 +603,10 @@ omit [SetTheory V] in
 (the constructor stage's concrete opening, `SumCtorRun`): it has the fields' binders, and its
 body is member `c`'s hole applied. -/
 theorem canonCrest_shape {names lps : List Name} (hnd : names.Nodup) {c : Nat}
-    (hc : c < names.length) {nP nF : Nat} {cty : Expr} {fvsP xFvs idxArgs : List Expr}
-    {crest₀ : Expr} (hcf : cty.hasFvar = false)
-    (hopP : openPisAtFvars nP cty 0 = some (fvsP, crest₀))
+    (hc : c < names.length) {nP nF : Nat} {tty cty : Expr}
+    {fvsP ds xFvs idxArgs : List Expr} {trest crest₀ : Expr} (htf : tty.hasFvar = false)
+    (hcf : cty.hasFvar = false) (hopP : openPisAtFvars nP tty 0 = some (fvsP, trest))
+    (hinP : Expr.instPisAt fvsP cty = some (ds, crest₀))
     (hopF : openPisAtFvars nF crest₀ nP = some (xFvs, Expr.mkAppN
       (.const (names.getD c .anonymous) (lps.map .param)) (fvsP ++ idxArgs))) :
     ∃ A, ConLeche.nestCanonCrest names (lps.map .param) nP cty = some A ∧
@@ -730,14 +621,15 @@ theorem canonCrest_shape {names lps : List Name} (hnd : names.Nodup) {c : Nat}
     obtain ⟨-, rfl⟩ := List.getElem?_eq_some_iff.mp ha
     exact ⟨.sort .zero, by simp⟩
   obtain ⟨r', hr', hE⟩ := instPisWith_reannot hvP hph (by simp [ConLeche.nestPhs, hlP])
-    (Expr.ErasedEq.rfl cty) (instPisWith_of_openPisAtFvars nP hopP)
+    (Expr.ErasedEq.rfl cty) (by rw [ConLeche.instPisWith_eq_instPisAt, hinP]; rfl)
   refine ⟨r'.replaceApps (ConLeche.nestCanonSub names (lps.map .param) nP) 0 nP,
     by simp [ConLeche.nestCanonCrest, hr'], ?_⟩
   -- the abstracted concrete crest
   have hfb : Expr.fvarsBelow nP crest₀ := by
-    have := (ConLeche.openPisAtFvars_WScoped nP cty 0 hopP
-      (Expr.WScoped.of_not_hasFvar hcf)).2
-    simpa using this.fvarsBelow
+    have hw := (ConLeche.openPisAtFvars_WScoped nP tty 0 hopP
+      (Expr.WScoped.of_not_hasFvar htf)).1
+    rw [Nat.zero_add] at hw
+    exact (ConLeche.instPisAt_WScoped fvsP cty hinP (Expr.WScoped.of_not_hasFvar hcf) hw).2.fvarsBelow
   have hA : Expr.ErasedEq (r'.replaceApps (ConLeche.nestCanonSub names (lps.map .param) nP) 0 nP)
       (holeAbs ctx crest₀) := by
     unfold holeAbs
@@ -1056,9 +948,9 @@ end ResIdx
 
 omit [SetTheory V] in
 /-- **Constructor `j` of member `c`, as checked** (`BlockCtorsRun`): its constant check at the
-formers' environment, its result shape, and its concrete opening (parameters at `0 ..< nP`,
-fields at `nP ..< nP + nF`) ending in member `c` at the parameter variables and its result
-indices; its parameter domains definitionally member `c`'s. -/
+formers' environment, its result shape, and its concrete opening (parameters at member `c`'s
+opened variables `0 ..< nP`, fields at `nP ..< nP + nF`) ending in member `c` at the parameter
+variables and its result indices; its parameter domains definitionally member `c`'s. -/
 theorem ctorRun_at {env₁ : Env} {p : BlockShape} {sortsss : List (List (List Level))}
     (hctors : ConLeche.BlockCtorsRun ops env₁ env₁ p p.members sortsss)
     {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) :
@@ -1066,22 +958,22 @@ theorem ctorRun_at {env₁ : Env} {p : BlockShape} {sortsss : List (List (List L
     (∃ bs es, (blkCtor p c j).1.type.stripPis (p.nP + (blkCtor p c j).2)
       = some (bs, Expr.mkAppN (.const (p.memberNames.getD c .anonymous) (p.lps.map .param))
           (ConLeche.structPsAt (blkCtor p c j).2 p.nP ++ es))) ∧
-    ∃ (fvsP : List Expr) (crest₀ : Expr) (tfvs : List Expr) (trest : Expr) (xFvs idxArgs : List Expr),
-      openPisAtFvars p.nP (blkCtor p c j).1.type 0 = some (fvsP, crest₀) ∧
+    ∃ (tfvs : List Expr) (trest : Expr) (ds : List Expr) (crest₀ : Expr) (xFvs idxArgs : List Expr),
       openPisAtFvars p.nP (blkMem p c).cvT.type 0 = some (tfvs, trest) ∧
-      (∀ i, i < p.nP → ∃ a b, fvsP[i]? = some a ∧ tfvs[i]? = some b ∧
-        ops.isDefEq env₁ i a.fvarTypeD b.fvarTypeD = .ok true) ∧
+      Expr.instPisAt tfvs (blkCtor p c j).1.type = some (ds, crest₀) ∧
+      (∀ i, i < p.nP → ∃ a b, ds[i]? = some a ∧ tfvs[i]? = some b ∧
+        ops.isDefEq env₁ i a b.fvarTypeD = .ok true) ∧
       openPisAtFvars (blkCtor p c j).2 crest₀ p.nP = some (xFvs, Expr.mkAppN
-        (.const (p.memberNames.getD c .anonymous) (p.lps.map .param)) (fvsP ++ idxArgs)) ∧
+        (.const (p.memberNames.getD c .anonymous) (p.lps.map .param)) (tfvs ++ idxArgs)) ∧
       idxArgs.length = (blkMem p c).nIdx := by
   obtain ⟨-, hall⟩ := hctors
   obtain ⟨sortss, -, hS⟩ := hall c (blkMem p c) (blkMem_getElem? hc)
   obtain ⟨-, -, hS⟩ := hS
-  obtain ⟨-, sorts, -, ⟨⟨-, hcc⟩, ⟨bs, es, hst, -⟩, fvsP, crest₀, tfvs, trest, xFvs, idxArgs,
-    hop, hopT, hdoms, hopF, hlen, -⟩⟩ := hS j _ _ (blkCtor_getElem? hj) (blkCtor_getElem? hj)
+  obtain ⟨-, sorts, -, ⟨⟨-, hcc⟩, ⟨bs, es, hst, -⟩, tfvs, trest, ds, crest₀, xFvs, idxArgs,
+    hopT, hin, hdoms, hopF, hlen, -⟩⟩ := hS j _ _ (blkCtor_getElem? hj) (blkCtor_getElem? hj)
   have hT : (blkMem p c).cvT.name = p.memberNames.getD c .anonymous := (memberNames_getD hc).symm
   rw [hT] at hst hopF
-  refine ⟨hcc, ⟨bs, es, hst⟩, fvsP, crest₀, tfvs, trest, xFvs, idxArgs, hop, hopT, fun i hi => ?_,
+  refine ⟨hcc, ⟨bs, es, hst⟩, tfvs, trest, ds, crest₀, xFvs, idxArgs, hopT, hin, fun i hi => ?_,
     hopF, hlen⟩
   obtain ⟨a, b, ha, hb, hd⟩ := ConLeche.checkStructDomsAt_inv hdoms i hi
   rw [List.getElem?_map] at hb
@@ -1521,10 +1413,10 @@ theorem rootCtor_facts
   have hhi := rootCtx_hiAt p env₁
   rw [hhi] at hinf hsort
   obtain ⟨rest, hro'⟩ := hro
-  obtain ⟨-, -, fvsP, crest₀, -, -, xFvs, idxArgs, hopP, -, -, hopF, hlenI⟩ :=
+  obtain ⟨-, -, tfvs, trest, ds, crest₀, xFvs, idxArgs, hopT, hinP, -, hopF, hlenI⟩ :=
     ctorRun_at hctors hc hj
   obtain ⟨A', hA', hst, ⟨ty', hhd⟩, hlenA⟩ := canonCrest_shape hnd
-    (by simpa [BlockShape.memberNames, BlockShape.k] using hc) (hrun.ctorFvar c hc j hj) hopP hopF
+    (by simpa [BlockShape.memberNames, BlockShape.k] using hc) (hrun.formerFvar _ (blkMem_mem hc)) (hrun.ctorFvar c hc j hj) hopT hinP hopF
   have hA'' : ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP
       (blkCtor p c j).1.type = some A := hA
   rw [hA''] at hA'
@@ -1740,7 +1632,8 @@ theorem ctorPars_iff_of_run (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     (ps : List V) :
     FitsS (teleS m₁.M ψ p.nP (blkCtor p c j).1.type) ps ↔
       FitsS ((BlockData.ofRun m.M p isorts).params ψ) ps := by
-  obtain ⟨hcc, -, fvsP, crest₀, tfvs, trest, -, -, hopP, hopT, hpin, -, -⟩ := ctorRun_at hctors hc hj
+  obtain ⟨hcc, ⟨bsC, esC, hstC⟩, tfvs, trest, ds, crest₀, -, -, hopT, hinP, hpin, -, -⟩ :=
+    ctorRun_at hctors hc hj
   obtain ⟨-, -, hbC, hfC, -⟩ := ConLeche.checkConstantVal_inv hcc
   obtain ⟨s, hccv, ⟨bs, hst⟩, -⟩ := blockFormer_run hInd hc
   obtain ⟨-, -, hbT, hfT, -, -, -, hrT, -⟩ := ConLeche.checkConstantVal_inv hccv
@@ -1749,7 +1642,7 @@ theorem ctorPars_iff_of_run (m : EnvModel V env) (hoff : OpsAt ops env m.M)
   have hsT : ((blkMem p c).cvT.type.stripPis p.nP).isSome = true :=
     stripPis_of_openPisAtFvars p.nP hopT
   have hiff := fitsS_evalTele_iff_of_defeq hfC hbC
-    (stripPis_of_openPisAtFvars p.nP hopP) hwC.1 hfT hbT hsT hwT hopP hopT
+    (Rules.stripPis_mono (by rw [hstC]; rfl) (Nat.le_add_right _ _)) hwC.1 hfT hbT hsT hwT hinP hopT
     (fun i hi => by obtain ⟨a, b, ha, hb, hd⟩ := hpin i hi; exact ⟨a, b, ha, hb, (hoff₁.cl ψ).defeq hd⟩) p.nP
     (Nat.le_refl _) ps
   refine hiff.trans ?_

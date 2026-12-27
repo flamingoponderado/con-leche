@@ -48,26 +48,26 @@ variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
 
 /-- **A record's type's domains against the generated one's**, binder
 by binder from binder `j` on (`k` of them): each stored domain
-`isDefEq` to the generated one at its depth, both telescopes opened at
-their own locals (`openPisAtFvars`; a local's reading ignores its
-annotation, so the two openings are one context). -/
-def recDomsAt (ops : CheckerOps m) (env : Env) (rec : Name) (sfvs gfvs : List Expr) :
+`isDefEq` to the generated one at its depth, the stored telescope opened
+at its own locals (`openPisAtFvars`) and the generated one read at them
+(`instPisAt`: `gds` are its domains). -/
+def recDomsAt (ops : CheckerOps m) (env : Env) (rec : Name) (sfvs gds : List Expr) :
     Nat → Nat → m Unit
   | _, 0 => pure ()
   | j, k + 1 => do
     let a ← unwrapOr sfvs[j]? (.internal "stored recursor: domain index")
-    let b ← unwrapOr gfvs[j]? (.internal "stored recursor: domain index")
-    unless ← ops.isDefEq env j a.fvarTypeD b.fvarTypeD do
+    let b ← unwrapOr gds[j]? (.internal "stored recursor: domain index")
+    unless ← ops.isDefEq env j a.fvarTypeD b do
       throw (.invalid s!"the type of the recursor {rec} is not the generated one: the \
         domain of binder {j} differs")
-    recDomsAt ops env rec sfvs gfvs (j + 1) k
+    recDomsAt ops env rec sfvs gds (j + 1) k
 
-/-- The record's and the generated type, opened `n` binders deep: the
-domains, then the residues. -/
+/-- The record's type opened `n` binders deep and the generated one read
+at its variables: the domains, then the residues. -/
 def recTyOpened (ops : CheckerOps m) (env : Env) (rec : Name) (n : Nat) :
     Option (List Expr × Expr) → Option (List Expr × Expr) → m Unit
-  | some (sfvs, srest), some (gfvs, grest) => do
-    recDomsAt ops env rec sfvs gfvs 0 n
+  | some (sfvs, srest), some (gds, grest) => do
+    recDomsAt ops env rec sfvs gds 0 n
     unless ← ops.isDefEq env n srest grest do
       throw (.invalid s!"the type of the recursor {rec} is not the generated one: its body \
         after the major differs")
@@ -91,7 +91,8 @@ def recTyCheck (ops : CheckerOps m) (fe : FEnv) (rec : Name)
     throw (unresolvedConstsError s!"the type of the recursor {rec}" s)
   let st ← ops.inferType fe.env 0 s
   let _ ← ops.ensureSort fe.env 0 st
-  recTyOpened ops fe.env rec n (openPisAtFvars n s 0) (openPisAtFvars n g 0)
+  recTyOpened ops fe.env rec n (openPisAtFvars n s 0)
+    ((openPisAtFvars n s 0).bind fun q => Expr.instPisAt q.1 g)
 
 /-- **One rule's check**: the record's right-hand side
 `s` is closed, at the record's level parameters `lps`, resolving at

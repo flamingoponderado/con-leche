@@ -133,20 +133,22 @@ with "parameters of all inductive datatypes must match" — where the
 shared helper, written for the constructor stage's parameter pins,
 declines.  Walks from the last binder to the first, as it does. -/
 def checkBlockDomsAt (ops : CheckerOps m) (env : Env) (off : Nat)
-    (fvs doms : List Expr) : Nat → m Unit
+    (ds doms : List Expr) : Nat → m Unit
   | 0 => pure ()
   | j + 1 => do
-    let a ← unwrapOr fvs[j]? (.internal "block: domain index")
+    let a ← unwrapOr ds[j]? (.internal "block: domain index")
     let b ← unwrapOr doms[j]? (.internal "block: domain index")
-    unless ← ops.isDefEq env (off + j) a.fvarTypeD b do
+    unless ← ops.isDefEq env (off + j) a b do
       throw (.invalid "parameters of all inductive datatypes must match")
-    checkBlockDomsAt ops env off fvs doms j
+    checkBlockDomsAt ops env off ds doms j
 
 /-- **Official's two agreements between the members**
 (`check_inductive_types`, `inductive.cpp`): every member's parameter
 domains are DEFINITIONALLY member 0's, and every member's result sort
-is equivalent to member 0's.  Both are REJECTS with official's
-messages.  A one-member block reaches this with an empty list and is
+is equivalent to member 0's.  Member 0's telescope is opened once and
+every other member's is instantiated at ITS variables (official's
+`m_params`: one parameter context for the whole block).  Both are
+REJECTS with official's messages.  A one-member block reaches this with an empty list and is
 not touched. -/
 def checkBlockAgree (ops : CheckerOps m) (env : Env) (nP : Nat)
     (cvTa0 : ConstantVal) (s0 : Level) :
@@ -155,10 +157,8 @@ def checkBlockAgree (ops : CheckerOps m) (env : Env) (nP : Nat)
   | (cvTa, s) :: rest => do
     let tq0 ← unwrapOr (openPisAtFvars nP cvTa0.type 0)
       (.internal "block: type former telescope")
-    let tq ← unwrapOr (openPisAtFvars nP cvTa.type 0)
+    let tq ← unwrapOr (Expr.instPisAt tq0.1 cvTa.type)
       (.invalid "parameters of all inductive datatypes must match")
-    unless tq.1.length == tq0.1.length do
-      throw (.invalid "parameters of all inductive datatypes must match")
     checkBlockDomsAt ops env 0 tq.1 (tq0.1.map Expr.fvarTypeD) nP
     unless Level.isEquiv s s0 do
       throw (.invalid "mutually inductive types must live in the same universe")

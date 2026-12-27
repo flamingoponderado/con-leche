@@ -60,22 +60,22 @@ def streamNestedOkC (ty : Expr) (mI rP : Nat) : RecRuleFire → Bool
     | _ => false
 
 /-- The cached `recDomsAt`. -/
-def recDomsAtC (fe : FEnv) (rec : Name) (sfvs gfvs : List Expr) :
+def recDomsAtC (fe : FEnv) (rec : Name) (sfvs gds : List Expr) :
     Nat → Nat → CheckCM Unit
   | _, 0 => pure ()
   | j, k + 1 => do
     let a ← unwrapOr sfvs[j]? (.internal "stored recursor: domain index")
-    let b ← unwrapOr gfvs[j]? (.internal "stored recursor: domain index")
-    unless ← defeqI mode fe false checkFuel j a.fvarTypeD b.fvarTypeD do
+    let b ← unwrapOr gds[j]? (.internal "stored recursor: domain index")
+    unless ← defeqI mode fe false checkFuel j a.fvarTypeD b do
       throw (.invalid s!"the type of the recursor {rec} is not the generated one: the \
         domain of binder {j} differs")
-    recDomsAtC fe rec sfvs gfvs (j + 1) k
+    recDomsAtC fe rec sfvs gds (j + 1) k
 
 /-- The cached `recTyOpened`. -/
 def recTyOpenedC (fe : FEnv) (rec : Name) (n : Nat) :
     Option (List Expr × Expr) → Option (List Expr × Expr) → CheckCM Unit
-  | some (sfvs, srest), some (gfvs, grest) => do
-    recDomsAtC mode fe rec sfvs gfvs 0 n
+  | some (sfvs, srest), some (gds, grest) => do
+    recDomsAtC mode fe rec sfvs gds 0 n
     unless ← defeqI mode fe false checkFuel n srest grest do
       throw (.invalid s!"the type of the recursor {rec} is not the generated one: its body \
         after the major differs")
@@ -97,7 +97,8 @@ def recTyCheckC (fe : FEnv) (rec : Name) (lps : List Name) (n : Nat) (s g : Expr
     throw (unresolvedConstsErrorLC true s!"the type of the recursor {rec}" s)
   let st ← inferI mode fe false checkFuel false 0 s
   let _ ← ensureSortI mode fe false checkFuel 0 st
-  recTyOpenedC mode fe rec n (openPisAtFvarsC n s 0) (openPisAtFvarsC n g 0)
+  let os := openPisAtFvarsC n s 0
+  recTyOpenedC mode fe rec n os (os.bind fun q => Expr.instPisAt q.1 g)
 
 /-- The cached `ruleAgree`. -/
 def ruleAgreeC (fe : FEnv) (rec ctor : Name) (lps : List Name) (s g : Expr) :

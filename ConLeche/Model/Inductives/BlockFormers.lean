@@ -4,6 +4,7 @@ public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.BlockRun
 public import ConLeche.Model.Capstone
 public import ConLeche.Model.OpsSound
+public import ConLeche.Model.Inductives.InstTele
 public import ConLeche.Model.Cover
 public import ConLeche.Verify.Inductives.BlockInv
 public import ConLeche.Verify.Inductives.BlockWF
@@ -665,15 +666,15 @@ variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
 
 omit [SetTheory V] in
 /-- **Official's parameter agreement, positionally** (`checkBlockAgree`): member `j + 1`'s
-parameter domains, opened, are definitionally member 0's. -/
+parameter domains, read at member 0's variables, are definitionally member 0's. -/
 theorem blockFormer_agree
     (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
     {j : Nat} (hj : j + 1 < p₁.k) :
-    ∃ tfvs0 trest0 tfvs trest,
+    ∃ tfvs0 trest0 ds trest,
       ConLeche.openPisAtFvars p₁.nP (blkMem p₁ 0).cvT.type 0 = some (tfvs0, trest0) ∧
-      ConLeche.openPisAtFvars p₁.nP (blkMem p₁ (j + 1)).cvT.type 0 = some (tfvs, trest) ∧
-      ∀ i, i < p₁.nP → ∃ a b, tfvs[i]? = some a ∧ tfvs0[i]? = some b ∧
-        ops.isDefEq env i a.fvarTypeD b.fvarTypeD = .ok true := by
+      Expr.instPisAt tfvs0 (blkMem p₁ (j + 1)).cvT.type = some (ds, trest) ∧
+      ∀ i, i < p₁.nP → ∃ a b, ds[i]? = some a ∧ tfvs0[i]? = some b ∧
+        ops.isDefEq env i a b.fvarTypeD = .ok true := by
   obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, hq, -, h0, hcvs, hag⟩ :=
     ConLeche.checkBlockInds_shape hInd
   have hteles := ConLeche.checkBlockInds_teles hm h0 hcvs
@@ -695,7 +696,7 @@ theorem blockFormer_agree
     simp only [List.getElem?_map, hq, List.getElem?_eq_getElem hj', Option.map_some,
       Option.some.injEq] at this
     exact this
-  obtain ⟨-, tfvs0, trest0, tfvs, trest, hop0, hopq, -, hdoms⟩ :=
+  obtain ⟨-, tfvs0, trest0, tfvs, trest, hop0, hopq, hdoms⟩ :=
     ConLeche.checkBlockAgree_inv hag q (List.mem_of_getElem? hq)
   have hb0 : blkMem (p.withSort s0) 0 = ms0 := by rw [hbm]; rfl
   have hbj : blkMem (p.withSort s0) (j + 1) = rest[j] := by
@@ -728,42 +729,22 @@ theorem fitsS_evalTele_snoc {M : Name → List Nat → V} {φ : Name → Nat} {�
   | _, _, .letE _ _ _, _, _, hs, _ | _, _, .lit _, _, _, hs, _
   | _, _, .proj _ _ _, _, _, hs, _ => by simp [ConLeche.Expr.stripPis] at hs
 
-/-- **Two closed graded telescopes whose opened domains are pairwise definitionally equal have
-the same fits** (the definitional equality row at each opened prefix). -/
+/-- **Two closed graded telescopes, the first read at the second's variables, whose domains are
+pairwise definitionally equal have the same fits** (the definitional equality row at each opened
+prefix; at a common fit of the earlier binders the shared variables are placed). -/
 theorem fitsS_evalTele_iff_of_defeq {M : Name → List Nat → V} {φ : Name → Nat}
     {n : Nat} {C C0 : Expr}
     (hfC : C.hasFvar = false) (hbC : C.looseBVarsBounded 0 = true)
     (hsC : (C.stripPis n).isSome = true) (hwC : WellDenoted M φ σ₀ ρ₀ C)
     (hfC0 : C0.hasFvar = false) (hbC0 : C0.looseBVarsBounded 0 = true)
     (hsC0 : (C0.stripPis n).isSome = true) (hwC0 : WellDenoted M φ σ₀ ρ₀ C0)
-    {fvs fvs0 : List Expr} {r r0 : Expr}
-    (hop : ConLeche.openPisAtFvars n C 0 = some (fvs, r))
+    {ds fvs0 : List Expr} {r r0 : Expr}
+    (hin : Expr.instPisAt fvs0 C = some (ds, r))
     (hop0 : ConLeche.openPisAtFvars n C0 0 = some (fvs0, r0))
-    (hpin : ∀ i, i < n → ∃ a b, fvs[i]? = some a ∧ fvs0[i]? = some b ∧
-      DefEqSem M φ i a.fvarTypeD b.fvarTypeD) :
+    (hpin : ∀ i, i < n → ∃ a b, ds[i]? = some a ∧ fvs0[i]? = some b ∧
+      DefEqSem M φ i a b.fvarTypeD) :
     ∀ k, k ≤ n → ∀ zs : List V,
       (FitsS (evalTele M φ σ₀ k ρ₀ C) zs ↔ FitsS (evalTele M φ σ₀ k ρ₀ C0) zs) := by
-  -- the next domain read at a fit, as the opened one
-  have hdom : ∀ {X : Expr} {fvsX : List Expr} {rX : Expr}, X.hasFvar = false →
-      X.looseBVarsBounded 0 = true → (X.stripPis n).isSome = true →
-      WellDenoted M φ σ₀ ρ₀ X → ConLeche.openPisAtFvars n X 0 = some (fvsX, rX) →
-      ∀ k, k < n → ∀ zs : List V, zs.length = k → FitsS (evalTele M φ σ₀ k ρ₀ X) zs →
-        ∃ D, fvsX[k]? = some (.fvar (0 + k) D) ∧ Frame k D ∧
-          FvarsOk M φ (setFList σ₀ 0 zs) D ∧
-          WellDenotedTy M φ (setFList σ₀ 0 zs) ρ₀ D ∧
-          eval M φ (setFList σ₀ 0 zs) ρ₀ D = eval M φ σ₀ (pushList zs ρ₀) (piDom k X) := by
-    intro X fvsX rX hf hb hs hw hopX k hk zs hl hfit
-    obtain ⟨fvsk, D, B, hopk, hfvk⟩ := openPisAtFvars_dom n hopX k hk
-    have hs1 : (X.stripPis (k + 1)).isSome = true := stripPis_mono hs (by omega)
-    obtain ⟨hfr, hσr, -, -, -, hdomk⟩ := openPisAtFvars_sem k zs σ₀ hopk
-      (frame0_of_closed hf hb) (stripPis_mono hs (by omega)) hl
-      (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hf)) hw hfit
-    obtain ⟨hev, hwd⟩ := hdomk hs1 D B rfl
-    rw [Nat.zero_add] at hfr
-    obtain ⟨hfD, -, -, -, hsD, -⟩ := Frame.binder (Or.inr rfl) hfr
-    have hT := WD_piDom_of_fit k hs1 hw hfit
-    refine ⟨D, hfvk, hfD, hσr.of_subset hsD, ⟨(hwd ρ₀).mpr hT.1, ?_⟩, hev ρ₀⟩
-    rw [hev ρ₀]; exact hT.2
   intro k
   induction k with
   | zero => intro _ zs; exact Iff.rfl
@@ -784,9 +765,10 @@ theorem fitsS_evalTele_iff_of_defeq {M : Name → List Nat → V} {φ : Name →
     have heq : FitsS (evalTele M φ σ₀ k ρ₀ C) zs' →
         eval M φ σ₀ (pushList zs' ρ₀) (piDom k C) = eval M φ σ₀ (pushList zs' ρ₀) (piDom k C0) := by
       intro hfit
-      obtain ⟨D, hD, hfD, hσD, hwD, hevD⟩ := hdom hfC hbC hsC hwC hop k hk zs' hl hfit
+      obtain ⟨D, hD, hfD, hσD, hwD, hevD⟩ :=
+        instDom_fit hop0 hfC0 hbC0 hwC0 hin hfC hbC hsC hwC k hk zs' hl (ih'.mp hfit) hfit
       obtain ⟨D0, hD0, hfD0, hσD0, hwD0, hevD0⟩ :=
-        hdom hfC0 hbC0 hsC0 hwC0 hop0 k hk zs' hl (ih'.mp hfit)
+        openDom_fit hfC0 hbC0 hsC0 hwC0 hop0 k hk zs' hl (ih'.mp hfit)
       obtain ⟨a, b, ha, hb, hd⟩ := hpin k hk
       rw [hD] at ha; rw [hD0] at hb
       obtain rfl := Option.some.inj ha
@@ -799,11 +781,11 @@ theorem fitsS_evalTele_iff_of_defeq {M : Name → List Nat → V} {φ : Name →
 
 /-- The checked parameter agreement as rows, by the contract. -/
 theorem blockFormer_agree_sem (m : EnvModel V env)
-    (hoff : OpsAt ops env m.M) {n : Nat} {fvs fvs0 : List Expr}
-    (hpin : ∀ i, i < n → ∃ a b, fvs[i]? = some a ∧ fvs0[i]? = some b ∧
-      ops.isDefEq env i a.fvarTypeD b.fvarTypeD = .ok true) (φ : Name → Nat) :
-    ∀ i, i < n → ∃ a b, fvs[i]? = some a ∧ fvs0[i]? = some b ∧
-      DefEqSem m.M φ i a.fvarTypeD b.fvarTypeD := fun i hi =>
+    (hoff : OpsAt ops env m.M) {n : Nat} {ds fvs0 : List Expr}
+    (hpin : ∀ i, i < n → ∃ a b, ds[i]? = some a ∧ fvs0[i]? = some b ∧
+      ops.isDefEq env i a b.fvarTypeD = .ok true) (φ : Name → Nat) :
+    ∀ i, i < n → ∃ a b, ds[i]? = some a ∧ fvs0[i]? = some b ∧
+      DefEqSem m.M φ i a b.fvarTypeD := fun i hi =>
   let ⟨a, b, ha, hb, hd⟩ := hpin i hi
   ⟨a, b, ha, hb, (hoff.cl φ).defeq hd⟩
 

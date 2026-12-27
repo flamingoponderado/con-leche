@@ -132,6 +132,55 @@ theorem openPisAtFvars_args_eval :
   | _ + 1, .lit _, _, _, _, _, _, _, _, _, hs, _, _, _, _
   | _ + 1, .proj _ _ _, _, _, _, _, _, _, _, _, hs, _, _, _, _ => by simp [Expr.stripPis] at hs
 
+/-- **The conclusion's arguments past an instantiation at free variables** read as the type's own
+under the variables' values, when the conclusion is headed by a constant. -/
+theorem instPisAt_args_eval (m : Nat) {I : Name} {us : List Level} {σ : Nat → V} (fs : List V)
+    (hl : fs.length = m) : ∀ (args : List Expr) {ty r : Expr} {ds : List Expr},
+    (∀ a ∈ args, ∃ i t, a = .fvar i t) → (ty.stripPis (args.length + m)).isSome = true →
+    Expr.instPisAt args ty = some (ds, r) → (piBody (args.length + m) ty).getAppFn = .const I us →
+    (piBody m r).getAppFn = .const I us ∧
+    (piBody m r).getAppArgs.map (eval M φ σ (pushList fs ρ₀)) =
+      (piBody (args.length + m) ty).getAppArgs.map
+        (eval M φ σ (pushList (args.map (eval M φ σ ρ₀) ++ fs) ρ₀))
+  | [], ty, r, ds, _, _, h, hh => by
+    simp only [Expr.instPisAt, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp only [List.length_nil, Nat.zero_add] at hh ⊢
+    exact ⟨hh, by rw [List.map_nil, List.nil_append]⟩
+  | a :: as, .forallE dom body, r, ds, ha, hs, h, hh => by
+    simp only [Expr.instPisAt, Option.map_eq_some_iff, Prod.exists] at h
+    obtain ⟨ds', rest', hrec, hds⟩ := h
+    simp only [Prod.mk.injEq] at hds
+    obtain ⟨rfl, rfl⟩ := hds
+    obtain ⟨i, t, rfl⟩ := ha a List.mem_cons_self
+    have he : (Expr.fvar i t :: as).length + m = (as.length + m) + 1 := by
+      rw [List.length_cons]; omega
+    rw [he] at hs hh ⊢
+    simp only [Expr.stripPis, Option.isSome_map] at hs
+    have hpb : piBody (as.length + m + 1) (.forallE dom body) = piBody (as.length + m) body := rfl
+    rw [hpb] at hh ⊢
+    have hfvb : (Expr.fvar i t).looseBVarsBounded 0 = true := by simp [Expr.looseBVarsBounded]
+    have hpi := Rules.piBody_instantiate1 (.fvar i t) (as.length + m) 0 hs
+    obtain ⟨hh', hargs⟩ := getAppArgs_instantiate1_constHead (v := .fvar i t)
+      (k := 0 + (as.length + m)) _ hh
+    obtain ⟨g1, g2⟩ := instPisAt_args_eval m (σ := σ) fs hl as
+      (fun x hx => ha x (List.mem_cons_of_mem _ hx))
+      (Expr.stripPis_instantiate1_isSome (as.length + m) 0 hs) hrec (by rw [hpi]; exact hh')
+    refine ⟨g1, ?_⟩
+    rw [g2, hpi, hargs, List.map_map]
+    refine List.map_congr_left fun x _ => ?_
+    have hl' : (as.map (eval M φ σ ρ₀) ++ fs).length = as.length + m := by simp [hl]
+    show eval M φ σ (pushList (as.map (eval M φ σ ρ₀) ++ fs) ρ₀)
+      (x.instantiate1 (.fvar i t) (0 + (as.length + m))) = _
+    rw [eval_instantiate1 hfvb, eval_fvar, ← hl', ← pushList_instE, instE_zero, List.map_cons,
+      eval_fvar]
+    rfl
+  | _ :: _, .bvar _, _, _, _, _, h, _ | _ :: _, .fvar _ _, _, _, _, _, h, _
+  | _ :: _, .sort _, _, _, _, _, h, _ | _ :: _, .const _ _, _, _, _, _, h, _
+  | _ :: _, .app _ _, _, _, _, _, h, _ | _ :: _, .lam _ _, _, _, _, _, h, _
+  | _ :: _, .letE _ _ _, _, _, _, _, h, _ | _ :: _, .lit _, _, _, _, _, h, _
+  | _ :: _, .proj _ _ _, _, _, _, _, h, _ => by simp [Expr.instPisAt] at h
+
 end Open
 
 /-! ## A constructor's fields at the carrier -/
@@ -179,7 +228,7 @@ theorem ctorFields_at (m : EnvModel V env) (hoff : OpsAt ops env m.M)
             ((BlockData.ofRun m.M p₁ isorts).toLfp.holes ψ ps
               ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ ps)) fs).getD l empty) := by
   obtain ⟨sorts, hrun⟩ := blockCtor_run hCtors hc hj
-  obtain ⟨⟨-, hccv⟩, ⟨cbs, es, hst, -⟩, fvsP, crest₀, tfvs, trest, xFvs, idxArgs, hopC, -, -,
+  obtain ⟨⟨-, hccv⟩, ⟨cbs, es, hst, -⟩, tfvs, trest, dsP, crest₀, xFvs, idxArgs, hopT, hinC, -,
     hopF, -, -, -, hFS⟩ := hrun
   refine ⟨xFvs, idxArgs, sorts, hFS, fun ψ ps fs hp hfs => ?_⟩
   have hlenP : ps.length = p₁.nP := hp.length_eq
@@ -189,7 +238,16 @@ theorem ctorFields_at (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     rw [hst]; rfl
   have hsP : ((blkCtor p₁ c j).1.type.stripPis p₁.nP).isSome = true :=
     Rules.stripPis_mono hsT (Nat.le_add_right _ _)
-  have hop := ConLeche.openPisAtFvars_append p₁.nP hopC (by rw [Nat.zero_add]; exact hopF)
+  -- the member's former, whose variables the constructor's parameters are read at
+  obtain ⟨sT, hccvT, ⟨bsT, hstT⟩, -⟩ := blockFormer_run hInd hc
+  obtain ⟨-, -, hbT, hfT, -⟩ := ConLeche.checkConstantVal_inv hccvT
+  have hcrT := (ConLeche.checkConstantVal_typeWF hccvT).2.2.1
+  have hwT : WellDenoted mF.M ψ σ₀ ρ₀ (blkMem p₁ c).cvT.type :=
+    (WD_congr_M hagF ρ₀ hcrT).mp (blockFormer_sem m hoff hInd hAt hc ψ).1.1
+  have hpT : FitsS (evalTele mF.M ψ σ₀ p₁.nP ρ₀ (blkMem p₁ c).cvT.type) ps := by
+    have h2 := (blockFormers_parsFit m hoff hInd hAt isorts c hc ψ ps).mpr hp
+    change FitsS (teleS m.M ψ p₁.nP (blkMem p₁ c).cvT.type) ps at h2
+    rwa [teleS, evalTele_congr_M hagF _ _ hcrT] at h2
   obtain ⟨ty, hA, hocc, hsA, hbody, hAr, hargs⟩ := hcrest c hc j hj
   have hOF := agreeOff_of_run hInd hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds hagF
   have hM : ∀ mm, mm < p₁.k → mF.M (p₁.memberNames.getD mm .anonymous) (p₁.lps.map ψ) =
@@ -209,13 +267,12 @@ theorem ctorFields_at (m : EnvModel V env) (hoff : OpsAt ops env m.M)
   have hfit : FitsS (evalTele mF.M ψ σ₀ (p₁.nP + (blkCtor p₁ c j).2) ρ₀ (blkCtor p₁ c j).1.type)
       (ps ++ fs) := (fitsS_evalTele_add p₁.nP _ hsP hlenP).mpr ⟨hpF, hfsF⟩
   let σ : Nat → V := fun l => (ps ++ fs).getD l empty
-  obtain ⟨hσx, -, -, -⟩ := open_at_fit (M := mF.M) (φ := ψ) hop hfv hbv hsT hwdT.1 hfit
-    (σ := σ) (fun _ _ => rfl)
+  obtain ⟨hfrC, hσx, -⟩ := instOpen_at_fit (M := mF.M) (φ := ψ) hopT hfT hbT hwT hinC hfv hbv hsT
+    hopF hpT (WDTy_piBody_of_fitC p₁.nP hsP hwdT hpF).1 hfsF (σ := σ) (fun _ _ => rfl)
   obtain ⟨-, hvx⟩ := openPisAtFvars_vars _ hopF
-  obtain ⟨hlp, -⟩ := openPisAtFvars_vars _ hopC
-  have hwx := (ConLeche.openPisAtFvars_WScoped _ _ 0 hop
-    (Expr.WScoped.of_not_hasFvar (d := 0) hfv)).1
-  have hbx := (ConLeche.Verify.openPisAtFvars_bounded _ hop hbv).2
+  obtain ⟨hlp, hvp⟩ := openPisAtFvars_vars _ hopT
+  have hwx := (ConLeche.openPisAtFvars_WScoped _ _ p₁.nP hopF hfrC.1).1
+  have hbx := (ConLeche.Verify.openPisAtFvars_bounded _ hopF hfrC.2.1).2
   have hσi : ∀ i, σ (p₁.nP + i) = fs.getD i empty := fun i => by
     show (ps ++ fs).getD (p₁.nP + i) empty = _
     rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hlenP,
@@ -226,8 +283,7 @@ theorem ctorFields_at (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     rw [hu] at hu'
     obtain rfl := Option.some.inj hu'
     obtain ⟨D, rfl⟩ := hvx i fv hfv'
-    have hmem : Expr.fvar (p₁.nP + i) D ∈ fvsP ++ xFvs :=
-      List.mem_append_right _ (List.mem_of_getElem? hfv')
+    have hmem : Expr.fvar (p₁.nP + i) D ∈ xFvs := List.mem_of_getElem? hfv'
     have hok := hσx _ hmem
     have hfrD : Frame (p₁.nP + i) D := by
       refine ⟨?_, hbx _ hmem, fun q hq => ?_⟩
@@ -236,8 +292,8 @@ theorem ctorFields_at (m : EnvModel V env) (hoff : OpsAt ops env m.M)
         exact this.2
       · have hq' : q ∈ (Expr.fvar (p₁.nP + i) D).fvarLeaves := by
           simp [Expr.fvarLeaves, hq]
-        rcases ConLeche.Verify.openPisAtFvars_leaves _ hop q (Or.inr ⟨_, hmem, hq'⟩) with h | h
-        · rw [Expr.fvarLeaves_eq_nil_of_not_hasFvar hfv] at h; exact nomatch h
+        rcases ConLeche.Verify.openPisAtFvars_leaves _ hopF q (Or.inr ⟨_, hmem, hq'⟩) with h | h
+        · exact hfrC.2.2 q h
         · exact hbx _ h
     have hσD : FvarsOk mF.M ψ σ D := fun q hq => hok q (by simp [Expr.fvarLeaves, hq])
     have hinf' : ops.inferType env₁ (p₁.nP + i) D = .ok ty' := hinf
@@ -252,9 +308,27 @@ theorem ctorFields_at (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     have hhead : (piBody (p₁.nP + (blkCtor p₁ c j).2) (blkCtor p₁ c j).1.type).getAppFn =
         .const (blkMem p₁ c).cvT.name (p₁.lps.map .param) := by
       rw [← hpb, ConLeche.Expr.getAppFn_mkAppN]; rfl
-    have hev := openPisAtFvars_args_eval (M := mF.M) (φ := ψ) _ σ (ps ++ fs) hop hsT
-      (Expr.WScoped.of_not_hasFvar (d := 0) hfv).fvarsBelow (by simp [hlenP, hlenF])
-      (fun l _ => by simp [σ]) hhead
+    have hvar : ∀ a ∈ tfvs, ∃ i t, a = Expr.fvar i t := by
+      intro a ha
+      obtain ⟨j, hj⟩ := List.getElem?_of_mem ha
+      obtain ⟨t, ht⟩ := hvp j a hj
+      exact ⟨_, t, ht⟩
+    have hvals : tfvs.map (eval mF.M ψ σ ρ₀) = ps := by
+      refine List.ext_getElem (by rw [List.length_map, hlp, hlenP]) fun j h1 h2 => ?_
+      have hj : j < tfvs.length := by simpa using h1
+      obtain ⟨t, ht⟩ := hvp j _ (List.getElem?_eq_getElem hj)
+      rw [List.getElem_map, ht, eval_fvar, Nat.zero_add]
+      show (ps ++ fs).getD j empty = _
+      rw [List.getD_eq_getElem?_getD, List.getElem?_append_left h2, List.getElem?_eq_getElem h2]
+      rfl
+    obtain ⟨hhead', hargsEv⟩ := instPisAt_args_eval (M := mF.M) (φ := ψ) (σ := σ)
+      (blkCtor p₁ c j).2 fs hlenF tfvs hvar (by rw [hlp]; exact hsT) hinC
+      (by rw [hlp]; exact hhead)
+    rw [hvals, hlp] at hargsEv
+    have hev := (openPisAtFvars_args_eval (M := mF.M) (φ := ψ) _ σ fs hopF
+      (evalTele_instPisAt (M := mF.M) (φ := ψ) (σ := σ) (blkCtor p₁ c j).2 tfvs hvar
+        (by rw [hlp]; exact hsT) hinC).1 hfrC.1.fvarsBelow hlenF
+      (fun l _ => hσi l) hhead').trans hargsEv
     rw [ConLeche.Expr.getAppArgs_mkAppN] at hev
     have hev' := congrArg (List.drop p₁.nP) hev
     simp only [Expr.getAppArgs, List.nil_append, List.map_append] at hev'

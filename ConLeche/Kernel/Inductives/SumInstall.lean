@@ -61,17 +61,18 @@ def checkSumCtor (ops : CheckerOps m) (env₀ env : Env) (T : Name)
   -- further arguments
   unless structCtorResidOk T lps nP nF nIdx cbody do
     throw (.invalid "direct sum: invalid constructor return type")
-  let cq ← unwrapOr (openPisAtFvars nP cvC.type 0)
-    (.notImplemented "direct sum: constructor telescope")
+  -- the constructor's parameters are read at the type former's variables
   let tq ← unwrapOr (openPisAtFvars nP cvTa.type 0)
     (.notImplemented "direct sum: type former telescope")
+  let cq ← unwrapOr (Expr.instPisAt tq.1 cvC.type)
+    (.notImplemented "direct sum: constructor telescope")
   checkStructDomsAt ops env 0 cq.1 (tq.1.map Expr.fvarTypeD) nP
   let xq ← unwrapOr (openPisAtFvars nF cq.2 nP)
     (.notImplemented "direct sum: constructor field telescope")
   -- the opened residual is the family at the opened parameter
   -- variables followed by the index expressions
   unless xq.2.getAppFn == Expr.const T (lps.map .param) &&
-      xq.2.getAppArgs.take nP == cq.1 && xq.2.getAppArgs.length == nP + nIdx do
+      xq.2.getAppArgs.take nP == tq.1 && xq.2.getAppArgs.length == nP + nIdx do
     throw (.notImplemented "direct sum: opened constructor residual")
   unless xq.1.all fun x => x.fvarTypeD.constsResolve env₀ do
     throw (.notImplemented "direct sum: field domain after the block")

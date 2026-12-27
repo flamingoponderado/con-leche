@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.OpsSound
+public import ConLeche.Model.Inductives.InstTele
 public import ConLeche.Model.Inductives.GenRec
 import ConLeche.Model.Install
 import ConLeche.Model.BasisCons
@@ -198,29 +199,6 @@ open ConLeche.Model.Rules (setFList openPisAtFvars_dom openPisAtFvars_sem WD_piD
 
 variable {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
 
-/-- **An opened domain at a fit** reads as the telescope's domain there (the domain of the
-`k`-th binder, opened at the fit's values). -/
-theorem openDom_fit {n : Nat} {X : Expr} {fvsX : List Expr} {rX : Expr}
-    (hf : X.hasFvar = false) (hb : X.looseBVarsBounded 0 = true) (hs : (X.stripPis n).isSome = true)
-    (hw : WellDenoted M φ σ₀ ρ₀ X) (hopX : ConLeche.openPisAtFvars n X 0 = some (fvsX, rX)) :
-    ∀ k, k < n → ∀ zs : List V, zs.length = k → FitsS (evalTele M φ σ₀ k ρ₀ X) zs →
-      ∃ D, fvsX[k]? = some (.fvar (0 + k) D) ∧ Frame k D ∧
-        FvarsOk M φ (setFList σ₀ 0 zs) D ∧
-        WellDenotedTy M φ (setFList σ₀ 0 zs) ρ₀ D ∧
-        eval M φ (setFList σ₀ 0 zs) ρ₀ D = eval M φ σ₀ (pushList zs ρ₀) (piDom k X) := by
-  intro k hk zs hl hfit
-  obtain ⟨fvsk, D, B, hopk, hfvk⟩ := openPisAtFvars_dom n hopX k hk
-  have hs1 : (X.stripPis (k + 1)).isSome = true := Rules.stripPis_mono hs (by omega)
-  obtain ⟨hfr, hσr, -, -, -, hdomk⟩ := openPisAtFvars_sem k zs σ₀ hopk
-    (frame0_of_closed hf hb) (Rules.stripPis_mono hs (by omega)) hl
-    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hf)) hw hfit
-  obtain ⟨hev, hwd⟩ := hdomk hs1 D B rfl
-  rw [Nat.zero_add] at hfr
-  obtain ⟨hfD, -, -, -, hsD, -⟩ := Rules.Frame.binder (Or.inr rfl) hfr
-  have hT := WD_piDom_of_fit k hs1 hw hfit
-  refine ⟨D, hfvk, hfD, hσr.of_subset hsD, ⟨(hwd ρ₀).mpr hT.1, ?_⟩, hev ρ₀⟩
-  rw [hev ρ₀]; exact hT.2
-
 /-- **Two telescopes with equal domains along the fits are equal along the fits** (`TeleEq`). -/
 theorem teleEq_of_doms {σ : Nat → V} :
     ∀ (n : Nat) (ρ : ConLeche.BVarIdx → V) (S G : Expr), (S.stripPis n).isSome = true →
@@ -289,37 +267,43 @@ theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OpsAt ops envG m
         eval m.M φ σ₀ (pushList zs ρ₀) (piBody n S) = eval m.M φ σ₀ (pushList zs ρ₀) (piBody n G)) ∧
       eval m.M φ σ₀ ρ₀ S = eval m.M φ σ₀ ρ₀ G := by
   have hcl := hoff.cl φ
-  obtain ⟨hSb, hSf, hGf, -, -, ⟨st, u, hinf, hens⟩, sfvs, srest, gfvs, grest, hopS, hopG, hdoms,
+  obtain ⟨hSb, hSf, hGf, -, -, ⟨st, u, hinf, hens⟩, sfvs, srest, gds, grest, hopS, hinG, hdoms,
     hres⟩ := ConLeche.recTyCheck_inv hck
   change ops.inferType envG 0 S = .ok st at hinf
   change ops.ensureSort envG 0 st = .ok u at hens
   change ops.isDefEq envG n srest grest = .ok true at hres
   have hfS := frame0_of_closed hSf hSb
-  have hfG := frame0_of_closed hGf hGb
   obtain ⟨hwS, hmS⟩ := sortRowAtF hcl hinf hens hfS σ₀
     (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf))
   have hWS : WellDenotedTy m.M φ σ₀ ρ₀ S := ⟨hwS, IsTy_of_mem_univ hmS⟩
   have hsS := stripPis_of_openPisAtFvars n hopS
-  have hsG := stripPis_of_openPisAtFvars n hopG
-  have hpin : ∀ i, i < n → ∃ a b, sfvs[i]? = some a ∧ gfvs[i]? = some b ∧
-      Rules.DefEqSem m.M φ i a.fvarTypeD b.fvarTypeD := fun i hi => by
+  obtain ⟨hlS, hvS⟩ := openPisAtFvars_vars n hopS
+  have hsG : (G.stripPis n).isSome = true := by
+    have h := stripPis_of_instPisAt sfvs (fun a ha => by
+      obtain ⟨j, hj⟩ := List.getElem?_of_mem ha
+      obtain ⟨t, ht⟩ := hvS j a hj
+      exact ⟨_, t, ht⟩) hinG
+    rwa [hlS] at h
+  have hpin : ∀ i, i < n → ∃ b a, gds[i]? = some b ∧ sfvs[i]? = some a ∧
+      Rules.DefEqSem m.M φ i b a.fvarTypeD := fun i hi => by
     obtain ⟨a, b, ha, hb, hd⟩ := ConLeche.recDomsAt_inv hdoms i (Nat.zero_le _) (by omega)
-    exact ⟨a, b, ha, hb, hcl.defeq hd⟩
-  have hiff := fitsS_evalTele_iff_of_defeq hSf hSb hsS hwS hGf hGb hsG (hGw φ).1 hopS hopG hpin
+    exact ⟨b, a, hb, ha, fun f1 f2 σ s1 s2 w1 w2 p1 p2 =>
+      (hcl.defeq hd f2 f1 σ s2 s1 w2 w1 p2 p1).symm⟩
+  have hiff := fitsS_evalTele_iff_of_defeq hGf hGb hsG (hGw φ).1 hSf hSb hsS hwS hinG hopS hpin
   -- the domains agree along the fits
   have hdom : ∀ k, k < n → ∀ zs : List V, zs.length = k →
       FitsS (evalTele m.M φ σ₀ k ρ₀ S) zs →
       eval m.M φ σ₀ (pushList zs ρ₀) (piDom k S) = eval m.M φ σ₀ (pushList zs ρ₀) (piDom k G) := by
     intro k hk zs hl hfit
     obtain ⟨D, hD, hfD, hσD, hwD, hevD⟩ := openDom_fit hSf hSb hsS hwS hopS k hk zs hl hfit
-    obtain ⟨D0, hD0, hfD0, hσD0, hwD0, hevD0⟩ := openDom_fit hGf hGb hsG (hGw φ).1 hopG k hk zs hl
-      ((hiff k (by omega) zs).mp hfit)
-    obtain ⟨a, b, ha, hb, hd⟩ := hpin k hk
+    obtain ⟨D0, hD0, hfD0, hσD0, hwD0, hevD0⟩ := instDom_fit hopS hSf hSb hwS hinG hGf hGb hsG
+      (hGw φ).1 k hk zs hl hfit ((hiff k (by omega) zs).mpr hfit)
+    obtain ⟨b, a, hb, ha, hd⟩ := hpin k hk
     rw [hD] at ha; rw [hD0] at hb
     obtain rfl := Option.some.inj ha
     obtain rfl := Option.some.inj hb
     rw [← hevD, ← hevD0]
-    exact hd hfD hfD0 _ hσD hσD0 hwD.1 hwD0.1 hwD.2.ne_pt hwD0.2.ne_pt
+    exact (hd hfD0 hfD _ hσD0 hσD hwD0.1 hwD.1 hwD0.2.ne_pt hwD.2.ne_pt).symm
   have hTE := teleEq_of_doms n ρ₀ S G hsS hsG hdom
   -- the bodies agree along the fits
   have hbody : ∀ zs : List V, FitsS (evalTele m.M φ σ₀ n ρ₀ S) zs →
@@ -330,9 +314,11 @@ theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OpsAt ops envG m
     have hl := hfit.length_eq
     obtain ⟨hfr, hσr, -, hev, hwd, -⟩ := openPisAtFvars_sem n zs σ₀ hopS hfS hsS hl
       (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf)) hwS hfit
-    obtain ⟨hfr0, hσr0, -, hev0, hwd0, -⟩ := openPisAtFvars_sem n zs σ₀ hopG hfG hsG hl
-      (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hGf)) (hGw φ).1 hfitG
-    rw [Nat.zero_add] at hfr hfr0
+    obtain ⟨hfr0, hσr0, -, hev0, hwd0, -⟩ := instTele_at hopS hSf hSb hwS hinG hGf hGb hfit
+      (σ := setFList σ₀ 0 zs) (fun l h => by
+        have := setFList_getD zs σ₀ 0 l (by omega)
+        rwa [Nat.zero_add] at this)
+    rw [Nat.zero_add] at hfr
     have hTS := WDTy_piBody_of_fitC n hsS hWS hfit
     have hTG := WDTy_piBody_of_fitC n hsG (hGw φ) hfitG
     rw [← hev ρ₀, ← hev0 ρ₀]

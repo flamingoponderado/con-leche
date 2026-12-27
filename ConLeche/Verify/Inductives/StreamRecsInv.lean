@@ -272,10 +272,10 @@ theorem streamRecsCheck_inv :
       exact hu
     | succ j => exact hall j rc' g' (by simpa using hr) (by simpa using hg)
 
-theorem recDomsAt_inv {env : Env} {rec : Name} {sfvs gfvs : List Expr} :
-    ∀ {k j : Nat}, recDomsAt ops env rec sfvs gfvs j k = .ok () →
-      ∀ i, j ≤ i → i < j + k → ∃ a b, sfvs[i]? = some a ∧ gfvs[i]? = some b ∧
-        ops.isDefEq env i a.fvarTypeD b.fvarTypeD = .ok true
+theorem recDomsAt_inv {env : Env} {rec : Name} {sfvs gds : List Expr} :
+    ∀ {k j : Nat}, recDomsAt ops env rec sfvs gds j k = .ok () →
+      ∀ i, j ≤ i → i < j + k → ∃ a b, sfvs[i]? = some a ∧ gds[i]? = some b ∧
+        ops.isDefEq env i a.fvarTypeD b = .ok true
   | 0, _, _, i, h1, h2 => absurd h2 (by omega)
   | k + 1, j, h, i, h1, h2 => by
     unfold recDomsAt at h
@@ -285,7 +285,7 @@ theorem recDomsAt_inv {env : Env} {rec : Name} {sfvs gfvs : List Expr} :
     cases c
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     · simp only [↓reduceIte] at h
-      have h' : recDomsAt ops env rec sfvs gfvs (j + 1) k = .ok () := by
+      have h' : recDomsAt ops env rec sfvs gds (j + 1) k = .ok () := by
         simpa [pure, Except.pure, bind, Except.bind] using h
       by_cases hij : i = j
       · subst hij
@@ -297,9 +297,9 @@ theorem recTyCheck_inv {rec : Name} {lps : List Name} {n : Nat} {s g : Expr}
     s.looseBVarsBounded 0 = true ∧ s.hasFvar = false ∧ g.hasFvar = false ∧
     s.allLevelParamsDefined lps = true ∧ s.constsResolveF fe = true ∧
     (∃ st u, ops.inferType fe.env 0 s = .ok st ∧ ops.ensureSort fe.env 0 st = .ok u) ∧
-    ∃ sfvs srest gfvs grest, openPisAtFvars n s 0 = some (sfvs, srest) ∧
-      openPisAtFvars n g 0 = some (gfvs, grest) ∧
-      recDomsAt ops fe.env rec sfvs gfvs 0 n = .ok () ∧
+    ∃ sfvs srest gds grest, openPisAtFvars n s 0 = some (sfvs, srest) ∧
+      Expr.instPisAt sfvs g = some (gds, grest) ∧
+      recDomsAt ops fe.env rec sfvs gds 0 n = .ok () ∧
       ops.isDefEq fe.env n srest grest = .ok true := by
   unfold recTyCheck at h
   by_cases h1 : (s.looseBVarsBounded 0 && !s.hasFvar && !g.hasFvar) = true
@@ -314,20 +314,19 @@ theorem recTyCheck_inv {rec : Name} {lps : List Name} {n : Nat} {s g : Expr}
         | none => simp [hos, recTyOpened, throw, throwThe, MonadExceptOf.throw] at h
         | some qs =>
           obtain ⟨sfvs, srest⟩ := qs
-          cases hog : openPisAtFvars n g 0 with
+          cases hog : Expr.instPisAt sfvs g with
           | none => simp [hos, hog, recTyOpened, throw, throwThe, MonadExceptOf.throw] at h
           | some qg =>
-            obtain ⟨gfvs, grest⟩ := qg
-            rw [hos, hog] at h
-            simp only [recTyOpened] at h
+            obtain ⟨gds, grest⟩ := qg
+            simp only [hos, Option.bind_some, hog, recTyOpened] at h
             obtain ⟨v, hv, h⟩ := exceptBind_ok h
             cases v
             obtain ⟨b, hb, h⟩ := exceptBind_ok h
             cases b
             · simp [throw, throwThe, MonadExceptOf.throw] at h
             · simp only [Bool.and_eq_true, Bool.not_eq_true'] at h1
-              exact ⟨h1.1.1, h1.1.2, h1.2, h2, h3, ⟨st, u, hst, hu⟩, sfvs, srest, gfvs, grest,
-                rfl, rfl, hv, hb⟩
+              exact ⟨h1.1.1, h1.1.2, h1.2, h2, h3, ⟨st, u, hst, hu⟩, sfvs, srest, gds, grest,
+                rfl, hog, hv, hb⟩
       · simp [h3, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     · simp [h2, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [h1, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h

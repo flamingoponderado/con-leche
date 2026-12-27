@@ -439,7 +439,7 @@ theorem blockCtor_parsTeleEq (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     TeleEq (teleS mX.M ψ p₁.nP (blkCtor p₁ c j).1.type)
       ((BlockData.ofRun m.M p₁ isorts).params ψ) := by
   obtain ⟨sorts, hrun⟩ := blockCtor_run hCtors hc hj
-  obtain ⟨⟨-, hccv⟩, ⟨cbs, es, hst, -⟩, fvsP, crest, tfvs, trest, xF, iA, hopC, hopT, hdoms, -⟩ :=
+  obtain ⟨⟨-, hccv⟩, ⟨cbs, es, hst, -⟩, tfvs, trest, ds, crest, xF, iA, hopT, hinC, hdoms, -⟩ :=
     hrun
   obtain ⟨-, -, hlbC, hfC, -⟩ := ConLeche.checkConstantVal_inv hccv
   have hsC : ((blkCtor p₁ c j).1.type.stripPis p₁.nP).isSome = true :=
@@ -452,15 +452,15 @@ theorem blockCtor_parsTeleEq (m : EnvModel V env) (hoff : OpsAt ops env m.M)
   have hcrT := (ConLeche.checkConstantVal_typeWF hccvT).2.2.1
   have hwT : WellDenoted mX.M ψ σ₀ ρ₀ (blkMem p₁ c).cvT.type :=
     (WD_congr_M hagX ρ₀ hcrT).mp (blockFormer_sem m hoff hInd hAt hc ψ).1.1
-  have hpin : ∀ i, i < p₁.nP → ∃ a b, fvsP[i]? = some a ∧ tfvs[i]? = some b ∧
-      Rules.DefEqSem mX.M ψ i a.fvarTypeD b.fvarTypeD := by
+  have hpin : ∀ i, i < p₁.nP → ∃ a b, ds[i]? = some a ∧ tfvs[i]? = some b ∧
+      Rules.DefEqSem mX.M ψ i a b.fvarTypeD := by
     intro i hi
     obtain ⟨a, b, ha, hb, hd⟩ := ConLeche.checkStructDomsAt_inv hdoms i hi
     rw [List.getElem?_map] at hb
     obtain ⟨b', hb', rfl⟩ := Option.map_eq_some_iff.mp hb
     exact ⟨a, b', ha, hb', by rw [Nat.zero_add] at hd; exact (hoffX.cl ψ).defeq hd⟩
   have h1 := teleEq_of_prefixFits p₁.nP hsC hsT fun k hk zs =>
-    fitsS_evalTele_iff_of_defeq hfC hlbC hsC hwC hfT hlbT hsT hwT hopC
+    fitsS_evalTele_iff_of_defeq hfC hlbC hsC hwC hfT hlbT hsT hwT hinC
       hopT hpin k hk zs
   have h2 := blockFormers_parsTeleEq m hoff hInd hAt isorts c hc ψ
   have h3 : teleS mX.M ψ p₁.nP (blkMem p₁ c).cvT.type = teleS m.M ψ p₁.nP (blkMem p₁ c).cvT.type :=

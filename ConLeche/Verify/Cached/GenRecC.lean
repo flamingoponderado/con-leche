@@ -750,15 +750,15 @@ theorem wscoped_zero_of_hasFvar_false {e : Expr} (h : e.hasFvar = false) : WScop
 
 
 /-- **The stored type's domains against the generated one's**, simulated:
-both telescopes opened at their own locals. -/
+the generated telescope read at the stored one's locals. -/
 theorem recDomsAtS_spec (henv : EnvWF env) {rec : Name}
-    {sfvs gfvs : List Expr}
+    {sfvs gds : List Expr}
     (hcs : ∀ (i : Nat) (x : Expr), sfvs[i]? = some x → WScoped i (Expr.fvarTypeD x))
-    (hcg : ∀ (i : Nat) (x : Expr), gfvs[i]? = some x → WScoped i (Expr.fvarTypeD x)) :
+    (hcg : ∀ (i : Nat) (x : Expr), gds[i]? = some x → WScoped i x) :
     ∀ (k j : Nat) {s₀ : CState}, CSOK .verified false env s₀ →
-      ⦃fun st => st = s₀⦄ recDomsAt (sharedOpsC .verified (mkFEnv env)) (mkFEnv env).env rec sfvs gfvs j k
+      ⦃fun st => st = s₀⦄ recDomsAt (sharedOpsC .verified (mkFEnv env)) (mkFEnv env).env rec sfvs gds j k
       ⦃fun v s' => CSOK .verified false env s' ∧
-        recDomsAt (pureOps .verified) (mkFEnv env).env rec sfvs gfvs j k = .ok v; ⊤⦄ := by
+        recDomsAt (pureOps .verified) (mkFEnv env).env rec sfvs gds j k = .ok v; ⊤⦄ := by
   intro k
   induction k with
   | zero =>
@@ -775,28 +775,29 @@ theorem recTyOpenedS_spec (henv : EnvWF env) {rec : Name}
     (hs : CSOK .verified false env s₀) :
     ⦃fun st => st = s₀⦄
       recTyOpened (sharedOpsC .verified (mkFEnv env)) (mkFEnv env).env rec n (openPisAtFvars n s 0)
-        (openPisAtFvars n g 0)
+        ((openPisAtFvars n s 0).bind fun q => Expr.instPisAt q.1 g)
     ⦃fun v s' => CSOK .verified false env s' ∧
       recTyOpened (pureOps .verified) (mkFEnv env).env rec n (openPisAtFvars n s 0)
-        (openPisAtFvars n g 0) = .ok v; ⊤⦄ := by
+        ((openPisAtFvars n s 0).bind fun q => Expr.instPisAt q.1 g) = .ok v; ⊤⦄ := by
   cases hos : openPisAtFvars n s 0 with
   | none =>
     sym only [conleche_grind, recTyOpened] => vcgen [recTyOpened.eq_def] <;> finish
   | some qs =>
     obtain ⟨sfvs, srest⟩ := qs
-    cases hog : openPisAtFvars n g 0 with
+    simp only [Option.bind_some]
+    cases hog : Expr.instPisAt sfvs g with
     | none =>
       sym only [conleche_grind, recTyOpened] => vcgen [recTyOpened.eq_def] <;> finish
     | some qg =>
-      obtain ⟨gfvs, grest⟩ := qg
+      obtain ⟨gds, grest⟩ := qg
       have hcs : ∀ (i : Nat) (x : Expr), sfvs[i]? = some x → WScoped i (Expr.fvarTypeD x) :=
         fun i x hx => by simpa using openers_fvarTypeD_WScoped hos hws hx
-      have hcg : ∀ (i : Nat) (x : Expr), gfvs[i]? = some x → WScoped i (Expr.fvarTypeD x) :=
-        fun i x hx => by simpa using openers_fvarTypeD_WScoped hog hwg hx
+      have hcg : ∀ (i : Nat) (x : Expr), gds[i]? = some x → WScoped i x :=
+        fun i x hx => by simpa using openers_inst_doms_WScoped hos hws hwg hog hx
       have hrs : WScoped n srest := by
         simpa using (ConLeche.openPisAtFvars_WScoped n s 0 hos hws).2
       have hrg : WScoped n grest := by
-        simpa using (ConLeche.openPisAtFvars_WScoped n g 0 hog hwg).2
+        simpa using openers_inst_body_WScoped hos hws hwg hog
       sym only [conleche_grind, recTyOpened] =>
         vcgen [recTyOpened.eq_def, recDomsAtS_spec henv hcs hcg, defeqS_specF henv]
           <;> finish

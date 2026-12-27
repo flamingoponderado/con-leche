@@ -77,19 +77,92 @@ grind_pattern [conleche_grind] openers_body_WScoped =>
   openPisAtFvars n e off, some (fvs, body) where
   guard openPisAtFvars n e off = some (fvs, body)
 
+/-- A telescope instantiated at variables scoped one after the other has its domains scoped at
+their own frames, and its residual past them. -/
+theorem instPisAt_scoped : ∀ (args : List Expr) {off : Nat} {e r : Expr} {ds : List Expr},
+    (∀ (i : Nat) (a : Expr), args[i]? = some a → WScoped (off + i + 1) a) → WScoped off e →
+    Expr.instPisAt args e = some (ds, r) →
+    (∀ (i : Nat) (x : Expr), ds[i]? = some x → WScoped (off + i) x) ∧
+      WScoped (off + args.length) r
+  | [], off, e, r, ds, _, he, h => by
+    simp only [Expr.instPisAt, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨(fun i x hx => nomatch hx), he⟩
+  | a :: as, off, .forallE dom body, r, ds, ha, he, h => by
+    simp only [Expr.instPisAt, Option.map_eq_some_iff, Prod.exists] at h
+    obtain ⟨ds', rest', hrec, hds⟩ := h
+    simp only [Prod.mk.injEq] at hds
+    obtain ⟨rfl, rfl⟩ := hds
+    simp only [WScoped] at he
+    have h0 : WScoped (off + 1) a := ha 0 a rfl
+    obtain ⟨h1, h2⟩ := instPisAt_scoped as (off := off + 1)
+      (fun i x hx => by
+        have := ha (i + 1) x (by simpa using hx)
+        rwa [show off + (i + 1) + 1 = off + 1 + i + 1 by omega] at this)
+      (WScoped.instantiate1_gen h0 0 (he.2.mono (Nat.le_succ off))) hrec
+    refine ⟨fun i x hx => ?_, by
+      rw [List.length_cons, show off + (as.length + 1) = off + 1 + as.length by omega]; exact h2⟩
+    cases i with
+    | zero =>
+      obtain rfl : dom = x := by simpa using hx
+      exact he.1
+    | succ i =>
+      rw [show off + (i + 1) = off + 1 + i by omega]
+      exact h1 i x (by simpa using hx)
+  | _ :: _, _, .bvar _, _, _, _, _, h | _ :: _, _, .fvar _ _, _, _, _, _, h
+  | _ :: _, _, .sort _, _, _, _, _, h | _ :: _, _, .const _ _, _, _, _, _, h
+  | _ :: _, _, .app _ _, _, _, _, _, h | _ :: _, _, .lam _ _, _, _, _, _, h
+  | _ :: _, _, .letE _ _ _, _, _, _, _, h | _ :: _, _, .lit _, _, _, _, _, h
+  | _ :: _, _, .proj _ _ _, _, _, _, _, h => by simp [Expr.instPisAt] at h
+
+/-- A second telescope at an opened telescope's variables: scoped. -/
+theorem openers_inst_scoped {n off : Nat} {e c : Expr} {fvs ds : List Expr} {body r : Expr}
+    (h : openPisAtFvars n e off = some (fvs, body)) (he : WScoped off e)
+    (hc : WScoped off c) (hi : Expr.instPisAt fvs c = some (ds, r)) :
+    (∀ (i : Nat) (x : Expr), ds[i]? = some x → WScoped (off + i) x) ∧ WScoped (off + n) r := by
+  have hl : fvs.length = n := ConLeche.Verify.openPisAtFvars_length n h
+  rw [← hl]
+  refine instPisAt_scoped fvs (fun i a ha => ?_) hc hi
+  obtain ⟨ty, rfl⟩ := openPisAtFvars_index n e off h i a ha
+  have := openers_fvarTypeD_WScoped h he ha
+  simp only [WScoped]
+  exact ⟨by omega, this⟩
+
+/-- Its domains, at their frames. -/
+theorem openers_inst_doms_WScoped {n off : Nat} {e c : Expr} {fvs ds : List Expr} {body r : Expr}
+    (h : openPisAtFvars n e off = some (fvs, body)) (he : WScoped off e)
+    (hc : WScoped off c) (hi : Expr.instPisAt fvs c = some (ds, r)) {i : Nat} {x : Expr}
+    (hx : ds[i]? = some x) : WScoped (off + i) x :=
+  (openers_inst_scoped h he hc hi).1 i x hx
+grind_pattern [conleche_grind] openers_inst_doms_WScoped =>
+  openPisAtFvars n e off, some (fvs, body), Expr.instPisAt fvs c, some (ds, r), ds[i]?, some x where
+  guard openPisAtFvars n e off = some (fvs, body)
+  guard Expr.instPisAt fvs c = some (ds, r)
+  guard ds[i]? = some x
+
+/-- Its residual, past the telescope. -/
+theorem openers_inst_body_WScoped {n off : Nat} {e c : Expr} {fvs ds : List Expr} {body r : Expr}
+    (h : openPisAtFvars n e off = some (fvs, body)) (he : WScoped off e)
+    (hc : WScoped off c) (hi : Expr.instPisAt fvs c = some (ds, r)) : WScoped (off + n) r :=
+  (openers_inst_scoped h he hc hi).2
+grind_pattern [conleche_grind] openers_inst_body_WScoped =>
+  openPisAtFvars n e off, some (fvs, body), Expr.instPisAt fvs c, some (ds, r) where
+  guard openPisAtFvars n e off = some (fvs, body)
+  guard Expr.instPisAt fvs c = some (ds, r)
+
 section Walks3
 
 variable {env : Env} {s₀ : CState}
 
 /-- The per-frame binder-domain pins at the shared operations. -/
 theorem checkStructDomsAtS_spec (henv : EnvWF env) {off : Nat}
-    {fvs doms : List Expr}
-    (hc : ∀ (i : Nat) (x : Expr), fvs[i]? = some x → WScoped (off + i) (Expr.fvarTypeD x))
+    {ds doms : List Expr}
+    (hc : ∀ (i : Nat) (x : Expr), ds[i]? = some x → WScoped (off + i) x)
     (ht : ∀ (i : Nat) (x : Expr), doms[i]? = some x → WScoped (off + i) x) :
     ∀ {j : Nat} {s₀ : CState}, CSOK .verified false env s₀ →
-      ⦃fun s => s = s₀⦄ checkStructDomsAt (sharedOpsC .verified (mkFEnv env)) env off fvs doms j
+      ⦃fun s => s = s₀⦄ checkStructDomsAt (sharedOpsC .verified (mkFEnv env)) env off ds doms j
       ⦃fun v s' => CSOK .verified false env s' ∧
-        (checkStructDomsAt (pureOps .verified) env off fvs doms j) = .ok v; ⊤⦄ := by
+        (checkStructDomsAt (pureOps .verified) env off ds doms j) = .ok v; ⊤⦄ := by
   intro j
   induction j with
   | zero =>

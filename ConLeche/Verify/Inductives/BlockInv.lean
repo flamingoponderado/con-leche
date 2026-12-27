@@ -115,10 +115,10 @@ theorem checkBlockTeles_inv {env : Env} {nP : Nat} :
 
 /-- The parameter-domain agreement, positionally: every one of the
 `nP` domains is definitionally member 0's. -/
-theorem checkBlockDomsAt_inv {env : Env} {off : Nat} {fvs doms : List Expr} :
-    ∀ {j : Nat}, checkBlockDomsAt ops env off fvs doms j = .ok () →
-      ∀ i, i < j → ∃ a b, fvs[i]? = some a ∧ doms[i]? = some b ∧
-        ops.isDefEq env (off + i) (Expr.fvarTypeD a) b = .ok true
+theorem checkBlockDomsAt_inv {env : Env} {off : Nat} {ds doms : List Expr} :
+    ∀ {j : Nat}, checkBlockDomsAt ops env off ds doms j = .ok () →
+      ∀ i, i < j → ∃ a b, ds[i]? = some a ∧ doms[i]? = some b ∧
+        ops.isDefEq env (off + i) a b = .ok true
   | 0, _ => fun i hi => absurd hi (Nat.not_lt_zero i)
   | j + 1, h => by
     unfold checkBlockDomsAt at h
@@ -143,18 +143,17 @@ theorem checkBlockDomsAt_inv {env : Env} {off : Nat} {fvs doms : List Expr} :
       exact ⟨a, b, ha', hb', hbb⟩
 
 /-- **Official's two agreements between the members**, inverted: every
-member from 1 on opens to as many parameter binders as member 0, each
-definitionally member 0's, and carries a result sort `Level.isEquiv` to
+member from 1 on has the parameter binders of member 0, each, read at
+member 0's variables, definitionally member 0's, and carries a result sort `Level.isEquiv` to
 member 0's. -/
 theorem checkBlockAgree_inv {env : Env} {nP : Nat} {cvTa0 : ConstantVal} {s0 : Level} :
     ∀ {cvs : List (ConstantVal × Level)},
       checkBlockAgree ops env nP cvTa0 s0 cvs = .ok () →
       ∀ q ∈ cvs, (Level.isEquiv q.2 s0) = true ∧
-        ∃ tfvs0 trest0 tfvs trest,
+        ∃ tfvs0 trest0 ds trest,
           openPisAtFvars nP cvTa0.type 0 = some (tfvs0, trest0) ∧
-          openPisAtFvars nP q.1.type 0 = some (tfvs, trest) ∧
-          tfvs.length = tfvs0.length ∧
-          checkBlockDomsAt ops env 0 tfvs
+          Expr.instPisAt tfvs0 q.1.type = some (ds, trest) ∧
+          checkBlockDomsAt ops env 0 ds
             (tfvs0.map Expr.fvarTypeD) nP = .ok ()
   | [], _ => fun q hq => by simp at hq
   | (cvTa, s) :: rest, h => by
@@ -165,11 +164,7 @@ theorem checkBlockAgree_inv {env : Env} {nP : Nat} {cvTa0 : ConstantVal} {s0 : L
     try simp only at h
     obtain ⟨q1, hq1, h⟩ := exceptBind_ok h
     have hq1' := unwrapOr_ok hq1
-    obtain ⟨tfvs, trest⟩ := q1
-    try simp only at h
-    by_cases hl : (tfvs.length == tfvs0.length) = true
-    case neg => rw [ite_eq_right hl] at h; close_throw
-    rw [ite_eq_left hl] at h
+    obtain ⟨ds, trest⟩ := q1
     try simp only at h
     obtain ⟨u, hdoms, h⟩ := exceptBind_ok h
     try simp only at h
@@ -180,7 +175,7 @@ theorem checkBlockAgree_inv {env : Env} {nP : Nat} {cvTa0 : ConstantVal} {s0 : L
     intro q hq
     simp only [List.mem_cons] at hq
     rcases hq with rfl | hq
-    · exact ⟨hs, tfvs0, trest0, tfvs, trest, hq0', hq1', beq_iff_eq.mp hl,
+    · exact ⟨hs, tfvs0, trest0, ds, trest, hq0', hq1',
         by cases u; exact hdoms⟩
     · exact checkBlockAgree_inv h q hq
 
