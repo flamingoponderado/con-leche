@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.NodeMonoTyRun
 import ConLeche.Model.Inductives.GenRuleDec
 import ConLeche.Verify.Inductives.PosKeyLeaves
@@ -24,7 +25,7 @@ resolution, the analogue at a derived node of the root's (`rootCrest_res`, `posD
 * `frameKey_res`, `posNode_res` — a walk node's key parameters and its group's types resolve
   (`Res`, hence `RNF`). Per node, from the node's own frame derivation: the frame rule typed the
   key at a group member's family telescope (`familyKeyCheck`), so each parameter is inferred
-  (`Infer.rnf`: it resolves with its annotations forgotten), and its leaves are its stack's
+  (`OpsW.spine_res`), and its leaves are its stack's
   (`NodeLeafOk`), whose annotations resolve (`stackLeaf_good`); a group type is the member's
   family telescope (`familyTelescope_res`) instantiated at the key (`nestInstType`). No
   induction over the forest: seeds and walked nodes alike;
@@ -53,6 +54,7 @@ universe w
 
 section Syntax
 
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 variable {env₁ : Env} {ctx : NestCtx}
 
 /-- **A frame's key and group types resolve** (see the module docstring), the frame's stack
@@ -61,9 +63,9 @@ theorem frameKey_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n = env
     (hbase : ∀ hs, ConLeche.nestHoles ctx = some hs → ∀ a ∈ ctx.params ++ hs,
       ∀ l ∈ a.fvarLeaves, Res env₁ l.2 ∧ l.2.looseBVarsBounded 0 = true)
     {prog : List NestHole} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
-    {ts : List PosTree} (hfr : PosD (pureOps .verified) env₁ ctx (.frame prog us ds grp) ts)
-    (hst : ConLeche.StackOk (pureOps .verified) env₁ ctx prog)
-    (hleaf : ∀ x ∈ ds, ∀ l ∈ x.fvarLeaves, ConLeche.StackLeaf (pureOps .verified) env₁ ctx prog l) :
+    {ts : List PosTree} (hfr : PosD ops env₁ ctx (.frame prog us ds grp) ts)
+    (hst : ConLeche.StackOk ops env₁ ctx prog)
+    (hleaf : ∀ x ∈ ds, ∀ l ∈ x.fvarLeaves, ConLeche.StackLeaf ops env₁ ctx prog l) :
     (∀ x ∈ ds, Res env₁ x) ∧ ∀ q ∈ grp, Res env₁ q.2 := by
   have hx : EnvExt env₁ env₁ := .refl hS
   have hne : grp ≠ [] := by cases hfr with | frame hne => exact hne
@@ -71,10 +73,8 @@ theorem frameKey_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n = env
   obtain ⟨⟨nI, hnI⟩, hkty⟩ := hinst _ (ConLeche.headD_mem_of_ne_nil hne)
   obtain ⟨cvC, caps, tyC, hf, -, -⟩ := ConLeche.nestInstType_inv hnI
   obtain ⟨_, -, hsp⟩ := familyKeyCheck_inv hf hkty
-  have hdsR : ∀ a ∈ ds, Res env₁ a := fun a ha => by
-    obtain ⟨ta, hta⟩ := CertsF.infer (checkSpineAt_certs hsp) a ha
-    exact res_of_rnf (Infer.rnf hta rfl) fun l hl =>
-      (stackLeaf_good hS (funext hfind) hbase hst l (hleaf a ha l hl)).1
+  have hdsR : ∀ a ∈ ds, Res env₁ a := ConLeche.OpsW.spine_res hsp fun a ha l hl =>
+    (stackLeaf_good hS (funext hfind) hbase hst l (hleaf a ha l hl)).1
   refine ⟨hdsR, fun q hq => ?_⟩
   obtain ⟨⟨nI', hnI'⟩, -⟩ := hinst q hq
   obtain ⟨cvC', caps', tyC', hf', hfam', hF'⟩ := ConLeche.nestInstType_inv hnI'
@@ -86,8 +86,8 @@ theorem frameKey_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n = env
 theorem posNode_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n = env₁.find? n)
     (hbase : ∀ hs, ConLeche.nestHoles ctx = some hs → ∀ a ∈ ctx.params ++ hs,
       ∀ l ∈ a.fvarLeaves, Res env₁ l.2 ∧ l.2.looseBVarsBounded 0 = true)
-    {t : PosTree} (hok : PosNodeOk (pureOps .verified) env₁ ctx t)
-    (hleaf : ConLeche.NodeLeafOk (pureOps .verified) env₁ ctx t) :
+    {t : PosTree} (hok : PosNodeOk ops env₁ ctx t)
+    (hleaf : ConLeche.NodeLeafOk ops env₁ ctx t) :
     (∀ x ∈ t.key.ds, Res env₁ x ∧ RNF env₁ x) ∧ ∀ q ∈ t.grp, Res env₁ q.2 := by
   obtain ⟨hds, hgrp⟩ := frameKey_res hS hfind hbase hok.1 hleaf.1 hleaf.2
   exact ⟨fun x hx => ⟨hds x hx, RNF.of_constsResolve (hds x hx)⟩, hgrp⟩
@@ -118,7 +118,7 @@ theorem frameCrest_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n = e
     exact res_fvar.mpr (hgrp q (List.mem_of_getElem? hq))
 
 /-- **The walk keeps resolution** (see the module docstring), the walk's whnf keeping it. -/
-theorem posD_res {ops : CheckerOps CheckM} {env : Env}
+theorem posD_res {ops : ConLeche.CheckerOps ConLeche.CheckM} {env : Env}
     (hwr : ∀ d e w, ops.whnf env d e = .ok w → Res env e → Res env w) :
     ∀ {J : PosJ} {ts : List PosTree}, PosD ops env ctx J ts → match J with
       | .field _ _ _ e _ nd => Res env e → Res env nd
@@ -165,8 +165,8 @@ crest, the result and every walked normal form resolve. -/
 theorem nodeFrameField_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n = env₁.find? n)
     (hbase : ∀ hs, ConLeche.nestHoles ctx = some hs → ∀ a ∈ ctx.params ++ hs,
       ∀ l ∈ a.fvarLeaves, Res env₁ l.2 ∧ l.2.looseBVarsBounded 0 = true)
-    {t : PosTree} (hok : PosNodeOk (pureOps .verified) env₁ ctx t)
-    (hleaf : ConLeche.NodeLeafOk (pureOps .verified) env₁ ctx t)
+    {t : PosTree} (hok : PosNodeOk ops env₁ ctx t)
+    (hleaf : ConLeche.NodeLeafOk ops env₁ ctx t)
     {ctors : List (ConstantVal × Nat)}
     (hc : ConLeche.groupCtors ctx t.key.ds.length (t.grp.map (·.1)) = some ctors)
     {x : ConstantVal × Nat} (hx : x ∈ ctors) {crest : Expr} {ks : List NestFieldKind}
@@ -174,13 +174,13 @@ theorem nodeFrameField_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n
     (hcr : ConLeche.nestCrest (t.grp.map (·.1)) t.key.lvls t.key.ds
       (ConLeche.grpHoles (ctx.hiAt t.anc.length) t.grp)
       (x.1.type.instantiateLevelParams x.1.levelParams t.key.lvls) = some crest)
-    (htele : PosD (pureOps .verified) env₁ ctx
+    (htele : PosD ops env₁ ctx
       (.tele ((ConLeche.grpNews t.key.lvls t.key.ds (ctx.hiAt t.anc.length) t.grp).reverse ++
         t.anc) (ctx.hiAt t.anc.length + t.grp.length) x.2 0 crest ks nds cur) ts') :
     Res env₁ crest ∧ Res env₁ cur ∧ ∀ nd ∈ nds, Res env₁ nd ∧ RNF env₁ nd := by
   have hx₁ : EnvExt env₁ env₁ := .refl hS
-  have hwr : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w → Res env₁ e → Res env₁ w :=
-    fun d e w hw he => ((ConLeche.Verify.knot_ext .verified hx₁ false).whnf d he).2 w hw
+  have hwr : ∀ d e w, ops.whnf env₁ d e = .ok w → Res env₁ e → Res env₁ w :=
+    fun d e w hw he => ((ConLeche.Verify.knot_ext .verified hx₁ false).whnf d he).2 w (ConLeche.OpsW.pure hw)
   obtain ⟨hds, hgrp⟩ := frameKey_res hS hfind hbase hok.1 hleaf.1 hleaf.2
   have hcrR := frameCrest_res hS hfind hds hgrp hc hx hcr
   obtain ⟨hcur, hnds⟩ := posD_res hwr htele hcrR
@@ -193,6 +193,8 @@ end Syntax
 section Run
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {isRec : Bool}
   {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
   {nfs : List (List Expr)} {pos : ConLeche.NestState} {nb : Bool}
@@ -204,19 +206,19 @@ walk nodes of the run's context whose key leaves are their stacks' (`genNodeList
 formers' environment, and so do the crest, the result and every walked normal form of every
 constructor telescope derived at the node's frame. -/
 theorem genRun_nodeRes (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (m₁ : EnvModel V env₁)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
-    {ns : List PosTree} (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t)
-    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk (pureOps .verified) env₁ R.ctx t) :
+    {ns : List PosTree} (hok : ∀ t ∈ ns, PosNodeOk ops env₁ R.ctx t)
+    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk ops env₁ R.ctx t) :
     ∀ t ∈ ns, ((∀ x ∈ t.key.ds, Res env₁ x ∧ RNF env₁ x) ∧ ∀ q ∈ t.grp, Res env₁ q.2) ∧
       ∀ (ctors : List (ConstantVal × Nat)),
         ConLeche.groupCtors R.ctx t.key.ds.length (t.grp.map (·.1)) = some ctors →
@@ -225,7 +227,7 @@ theorem genRun_nodeRes (hN : NatFacts env)
         ConLeche.nestCrest (t.grp.map (·.1)) t.key.lvls t.key.ds
           (ConLeche.grpHoles (R.ctx.hiAt t.anc.length) t.grp)
           (x.1.type.instantiateLevelParams x.1.levelParams t.key.lvls) = some crest →
-        PosD (pureOps .verified) env₁ R.ctx
+        PosD ops env₁ R.ctx
           (.tele ((ConLeche.grpNews t.key.lvls t.key.ds (R.ctx.hiAt t.anc.length) t.grp).reverse ++
             t.anc) (R.ctx.hiAt t.anc.length + t.grp.length) x.2 0 crest ks nds cur) ts' →
         Res env₁ crest ∧ Res env₁ cur ∧ ∀ nd ∈ nds, Res env₁ nd ∧ RNF env₁ nd := by

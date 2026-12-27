@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Verify.Inductives.NestNfScope
 public import ConLeche.Verify.Inductives.PosNodes
 import ConLeche.Kernel.Inductives.RecCheck
@@ -67,24 +68,26 @@ theorem nestHoleImg_append {ctx : NestCtx} (X anc : List NestHole) {v : Nat}
 pure knot): levels up to `Level.isEquivList`, every
 parameter defeq with the members abstracted, over the class's
 recursor-prefix openers. -/
-@[expose] def ClassMatches (envC : Env) (p : ConLeche.BlockShape)
+@[expose] def ClassMatches (ops : ConLeche.CheckerOps ConLeche.CheckM) (envC : Env) (p : ConLeche.BlockShape)
     (formerTys : List Expr) (M : TargetMajor) (lvls : List Level) (eds : List Expr) : Prop :=
-  ConLeche.targetClassMatch (ConLeche.pureOps .verified) envC p formerTys M.pfvs M.lvls M.ds
+  ConLeche.targetClassMatch ops envC p formerTys M.pfvs M.lvls M.ds
     lvls eds = .ok true
 
 /-- **The class → node relation**: the (outside) major names a member of
 the node's group and MATCHES the node's key read back, per component
 (`ClassMatches`, ruling 2026-09-27). -/
-@[expose] def NodeMajor (envC : Env) (p : ConLeche.BlockShape) (formerTys : List Expr)
+@[expose] def NodeMajor (ops : ConLeche.CheckerOps ConLeche.CheckM) (envC : Env) (p : ConLeche.BlockShape) (formerTys : List Expr)
     (ctx : NestCtx) (M : TargetMajor) (t : PosTree) : Prop :=
   M.member = none ∧ M.ind ∈ t.grp.map (·.1) ∧
-    ClassMatches envC p formerTys M t.key.lvls (t.key.ds.map (nodeRb ctx t.occ))
+    ClassMatches ops envC p formerTys M t.key.lvls (t.key.ds.map (nodeRb ctx t.occ))
 
 /-! ## The read-back, on values -/
 
 section Read
 
 variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {φ : Name → Nat}
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- **The valuation a free-variable replacement reads at**: a replaced variable at its image's
 value, the others as they are. -/

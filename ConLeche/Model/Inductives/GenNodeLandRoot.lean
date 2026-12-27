@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenWalkBlkRun
 import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Inductives.GenDeclRun
@@ -46,6 +48,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal NestFieldKind NestCt
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 section Root
 
@@ -75,7 +79,7 @@ theorem genNodeLand_rootOwn {envC : Env} {mC : EnvModel V envC} {g : ClassGen}
       ∀ j, j < (genCls mC.M ψ g rd DB Dc mc cvc).nCt c →
         (genCtorAt g rd c j).nF = DB.nF ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j)
     {c : Nat} (hc : c < K)
-    (hR : nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+    (hR : nlRel ops envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c 0)
     {t : V} {j : Nat} {fs : List V}
     (ht : t ∈ˢ (nlDb mC DB ns 0).idx (nlψ envC ns ψ 0) (nlFr mC ctx g.nP ns ψ xs 0)
@@ -83,7 +87,7 @@ theorem genNodeLand_rootOwn {envC : Env} {mC : EnvModel V envC} {g : ClassGen}
     {q : GenIh V} (hq : q ∈ genIhd mC.M ψ g rd xs c j fs) {bs : List V}
     (hbs : FitsS q.tele bs) (hlq : (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t)
     (hmq : (g.cls.getD (genClsOf rd q.t) default).member.isSome = true) :
-    nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+    nlRel ops envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
         (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t 0 ∧
       NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
         (nlFr mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB g.nP ns ψ xs own) 0
@@ -145,11 +149,11 @@ theorem genNodeLand_rootOwn {envC : Env} {mC : EnvModel V envC} {g : ClassGen}
 /-- **What is left of the walk's fields' landing** after the own-group arm at node `0`
 (`GenNodeFieldLand` at the calls of a derived node, and at node `0`'s calls whose callee class
 is an outside class). -/
-@[expose] def GenNodeFieldLandRest {envC : Env} (mC : EnvModel V envC) (g : ClassGen)
+@[expose] def GenNodeFieldLandRest (ops : ConLeche.CheckerOps ConLeche.CheckM) {envC : Env} (mC : EnvModel V envC) (g : ClassGen)
     (rd : ClassRead) (K : Nat) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
     (ns : List PosTree) (own : Nat → Nat → Nat × Nat) (ψ : Name → Nat) (xs : List V) : Prop :=
-  ∀ c b, c < K → nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+  ∀ c b, c < K → nlRel ops envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
     t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx g.nP ns ψ xs b)
       ((genCls mC.M ψ g rd DB Dc mc cvc).m c) →
@@ -161,7 +165,7 @@ is an outside class). -/
       (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
         (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
       (b = 0 → (g.cls.getD (genClsOf rd q.t) default).member = none) →
-      ∃ b', nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+      ∃ b', nlRel ops envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
           (nlFr mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB g.nP ns ψ xs own) b
@@ -171,11 +175,11 @@ is an outside class). -/
 
 /-- **The container arm at node `0`**: a member class's call whose callee class is an outside
 class (a nested field of a member constructor) lands at a node related to the callee class. -/
-@[expose] def GenNodeLandRootOut {envC : Env} (mC : EnvModel V envC) (g : ClassGen)
+@[expose] def GenNodeLandRootOut (ops : ConLeche.CheckerOps ConLeche.CheckM) {envC : Env} (mC : EnvModel V envC) (g : ClassGen)
     (rd : ClassRead) (K : Nat) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
     (ns : List PosTree) (own : Nat → Nat → Nat × Nat) (ψ : Name → Nat) (xs : List V) : Prop :=
-  ∀ c, c < K → nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+  ∀ c, c < K → nlRel ops envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c 0 → ∀ t j fs,
     t ∈ˢ (nlDb mC DB ns 0).idx (nlψ envC ns ψ 0) (nlFr mC ctx g.nP ns ψ xs 0)
       ((genCls mC.M ψ g rd DB Dc mc cvc).m c) →
@@ -185,7 +189,7 @@ class (a nested field of a member constructor) lands at a node related to the ca
     ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
       (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
       (g.cls.getD (genClsOf rd q.t) default).member = none →
-      ∃ b', nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+      ∃ b', nlRel ops envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
           (nlFr mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB g.nP ns ψ xs own) 0
@@ -210,7 +214,7 @@ ROOT entry `b'` (its stack empty: a root of the member constructor's derivation,
 decoding's fields fit at, the key read at the root valuation of `Y` (`rootVal`) fits the
 entry's block with the true index sets, and the `ih`'s applied field lies in the entry's carrier
 there at the callee's index tuple. -/
-@[expose] def GenWalkDomOut {envC : Env} (mC : EnvModel V envC) (g : ClassGen)
+@[expose] def GenWalkDomOut (ops : ConLeche.CheckerOps ConLeche.CheckM) {envC : Env} (mC : EnvModel V envC) (g : ClassGen)
     (rd : ClassRead) (K : Nat) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
     (ns : List PosTree) (ψ : Name → Nat) (xs : List V) : Prop :=
@@ -223,7 +227,7 @@ there at the callee's index tuple. -/
     (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
     (g.cls.getD (genClsOf rd q.t) default).member = none →
     ∃ b', 0 < b' ∧ b' ≤ ns.length ∧ (ns.getD (b' - 1) default).occ = [] ∧
-      NodeMajor envC p formerTys ctx (g.cls.getD (genClsOf rd q.t) default)
+      NodeMajor ops envC p formerTys ctx (g.cls.getD (genClsOf rd q.t) default)
         (ns.getD (b' - 1) default) ∧
       nlLive mC ctx DB g.nP ns ψ xs b' ∧
       ∀ Y, InTupleSpace (DB.w ψ) DB.N (DB.idx ψ (xs.take g.nP)) Y →
@@ -336,8 +340,8 @@ theorem genNodeLandRootOutS_of {envC : Env} {mC : EnvModel V envC} {g : ClassGen
         = DB.holeVal ψ (xs.take g.nP) (DB.carrier ψ (xs.take g.nP)) m)
     (hnI : ∀ m, m < ctx.names.length → ctx.nIdxs.getD m 0 = DB.nIdx m)
     (hkN : ctx.names.length ≤ DB.N)
-    (hW : GenWalkDomOut mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs) :
-    GenNodeLandRootOut mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
+    (hW : GenWalkDomOut ops mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs) :
+    GenNodeLandRootOut ops mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
   intro c hc hR t j fs ht hf q hq bs hbs hlq hmq
   obtain ⟨hl, hRb⟩ := hR
   have hcm : (g.cls.getD (genClsOf rd c) default).member.isSome = true := by
@@ -359,11 +363,11 @@ theorem genNodeLandRootOutS_of {envC : Env} {mC : EnvModel V envC} {g : ClassGen
 /-- **The derived-node arm**: every call of a decoding at a derived node `b > 0` (an outside
 class's) lands at a node related to the callee class — the own group (`b' = b`), an enclosing
 owner (`G`) or a kid (deeper). -/
-@[expose] def GenNodeLandDer {envC : Env} (mC : EnvModel V envC) (g : ClassGen)
+@[expose] def GenNodeLandDer (ops : ConLeche.CheckerOps ConLeche.CheckM) {envC : Env} (mC : EnvModel V envC) (g : ClassGen)
     (rd : ClassRead) (K : Nat) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
     (ns : List PosTree) (own : Nat → Nat → Nat × Nat) (ψ : Name → Nat) (xs : List V) : Prop :=
-  ∀ c b, c < K → 0 < b → nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+  ∀ c b, c < K → 0 < b → nlRel ops envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
     t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx g.nP ns ψ xs b)
       ((genCls mC.M ψ g rd DB Dc mc cvc).m c) →
@@ -374,7 +378,7 @@ owner (`G`) or a kid (deeper). -/
       (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
       (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
         (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
-      ∃ b', nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+      ∃ b', nlRel ops envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
           (nlFr mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB g.nP ns ψ xs own) b
@@ -387,9 +391,9 @@ theorem genNodeFieldLandRestS_of {envC : Env} {mC : EnvModel V envC} {g : ClassG
     {rd : ClassRead} {K : Nat} {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
     {ns : List PosTree} {own : Nat → Nat → Nat × Nat} {ψ : Name → Nat} {xs : List V}
-    (h0 : GenNodeLandRootOut mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs)
-    (hd : GenNodeLandDer mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
-    GenNodeFieldLandRest mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
+    (h0 : GenNodeLandRootOut ops mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs)
+    (hd : GenNodeLandDer ops mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
+    GenNodeFieldLandRest ops mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
   intro c b hc hR t j fs ht hf q hq bs hbs hlq hIs hout
   rcases Nat.eq_zero_or_pos b with rfl | hb
   · exact h0 c hc hR t j fs ht hf q hq bs hbs hlq (hout rfl)
@@ -408,8 +412,8 @@ theorem genNodeFieldLandS_of_rest {envC : Env} {mC : EnvModel V envC} {g : Class
     (hnF : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member.isSome = true →
       ∀ j, j < (genCls mC.M ψ g rd DB Dc mc cvc).nCt c →
         (genCtorAt g rd c j).nF = DB.nF ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j)
-    (hrest : GenNodeFieldLandRest mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
-    GenNodeFieldLand mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
+    (hrest : GenNodeFieldLandRest ops mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
+    GenNodeFieldLand ops mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
   intro c b hc hR t j fs ht hf q hq bs hbs hlq hIs
   by_cases hown : b = 0 ∧ (g.cls.getD (genClsOf rd q.t) default).member.isSome = true
   · obtain ⟨rfl, hmq⟩ := hown
@@ -425,18 +429,19 @@ theorem genNodeFieldLandS_run {env env₁ : Env} {p p₁ : BlockShape} {isRec : 
     {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : NestState} {isorts : List (List Level)}
     {nb : Bool} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m []) (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M]
+    (hoff : OpsAt ops env m.M) (hcov : LfpCover m []) (hN : NatFacts env)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (hagC : AgreeOn env m.M mC.M)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc
@@ -449,9 +454,9 @@ theorem genNodeFieldLandS_run {env env₁ : Env} {p p₁ : BlockShape} {isRec : 
     (hmaj : GenMajNames R.g) {ctx : NestCtx} {pB : BlockShape} {formerTys : List Expr}
     {ns : List PosTree} {own : Nat → Nat → Nat × Nat} {ψ : Name → Nat} {xs : List V}
     (hxs : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs)
-    (hrest : GenNodeFieldLandRest mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp
+    (hrest : GenNodeFieldLandRest ops mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp
       Dc mc cvc ctx pB formerTys ns own ψ xs) :
-    GenNodeFieldLand mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc cvc
+    GenNodeFieldLand ops mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc cvc
       ctx pB formerTys ns own ψ xs := by
   have hnd' := genCtorNamesS_of R hmaj
   have hW := genWalkDomMemS_of (isorts := isorts) m hoff hcov hInd hAt hlps hClps hresM hnd

@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenFitRun
 public import ConLeche.Model.Inductives.GenRuleRowsRun
 public import ConLeche.Model.Inductives.GenExtraRun
@@ -33,6 +34,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
@@ -42,7 +45,7 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
 recursor's level assignment: as many as the datum's; at a plain rule the prefix's leading
 values; at a nested rule its pins read at the prefix. -/
 theorem genRun_clsPars
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -163,7 +166,7 @@ theorem lfpCtorParsBackS_of {env : Env} {M : Name → List Nat → V} {D : LfpDa
 /-- **`GenParsRead` at the run**: the rule's parameters read at a fitting prefix are the
 class's there. -/
 theorem genRun_parsRead
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -197,7 +200,7 @@ theorem genRun_parsRead
 /-- **`GenParsCond` at the run**: (U)'s conditional comparisons make the fired parameters the
 class's at the prefix wherever neither is the point. -/
 theorem genRun_parsCond
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -258,7 +261,7 @@ theorem genRun_parsCond
 
 /-- **`GenRuleIn.fit2` at the run** (`genFit2_of`). -/
 theorem genRun_fit2
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -297,7 +300,7 @@ theorem genRun_fit2
 
 /-- **`GenRuleIn.extraT` at the run** (`genExtraT_of`). -/
 theorem genRun_extraT (hwf : ConLeche.EnvWF (consBlockRecsT pp 0 out envC))
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -334,7 +337,7 @@ theorem genRun_extraT (hwf : ConLeche.EnvWF (consBlockRecsT pp 0 out envC))
 
 /-- **`GenRuleIn.extraU` at the run** (`genExtraU_of`). -/
 theorem genRun_extraU
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -433,7 +436,7 @@ rule goes by the stored type's inference instead (`genRun_fit1_out`, `GenOutFit1
 /-- **A fitting rule prefix of a new recursor is a fitting generator prefix** (at the
 recursor's level assignment and the constructors' model). -/
 theorem genRun_prefixFit
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -485,7 +488,7 @@ theorem genRun_prefixFit
 /-- **`GenRuleIn.fit1` at the run, at a member class** (`genFit1_of`, the member classes live at
 every fitting prefix: `GenParamsLive`). -/
 theorem genRun_fit1
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -637,7 +640,7 @@ end KWit
 /-- **`GenParsAgree` at the run** (`genRun_clsPars`): the class's parameters at the prefix are
 the prefix's leading values (a plain rule) or the pins at the prefix (a nested rule). -/
 theorem genRun_parsAgree
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -671,7 +674,7 @@ theorem genRun_parsAgree
 /-- **`GenRuleIn.kwit` at the run** (`genKWit_of`): a K target's class is a member with one
 fieldless constructor (`recKExpected`, the member's constructors `GenMemCtors`). -/
 theorem genRun_kwit
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)

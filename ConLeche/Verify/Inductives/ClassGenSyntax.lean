@@ -23,7 +23,7 @@ readings need, as pure syntax:
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {ops : CheckerOps CheckM}
 
 open Expr
 

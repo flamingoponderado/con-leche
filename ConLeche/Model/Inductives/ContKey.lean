@@ -1,5 +1,8 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.Inductives.OpsLane
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.ContCover
 public import ConLeche.Model.Inductives.BlockAcc
 public import ConLeche.SetModel.PiTeleSort
@@ -51,6 +54,8 @@ open ConLeche (Env Expr Name Level ConstantVal ConstantInfo IndCaps CheckM NestC
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## A telescope of reductions reads like its subject -/
 
@@ -63,7 +68,7 @@ frame where the subject is a placed, graded type, the closed telescope the run r
 and has the subject's value; it is framed where the subject is. -/
 theorem whnfTelescope_sem {env : Env} (hred : RedSound M φ env) :
     ∀ (n i : Nat) (e : Expr) (bs : List Expr) (s : Level),
-      ConLeche.whnfTelescope (pureOps .verified) env i n e = .ok (bs, s) →
+      ConLeche.whnfTelescope ops env i n e = .ok (bs, s) →
       Frame i e → ∀ {P : (Nat → V) → Prop}, FrameDom M φ P e →
       Frame i (closeTelescope bs i (.sort s)) ∧
         ∀ σ, P σ → WellDenoted M φ σ ρ₀ (closeTelescope bs i (.sort s)) ∧
@@ -210,10 +215,10 @@ end SortTeleEval
 type, or its reduct, instantiated at levels `us` of the block's count, is closed, `nP + nIdx`
 binders over a sort, a graded type, and reads as the block's telescope at the key's level values
 over the block's universe. -/
-theorem familyInst {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem familyInst {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     {D : LfpDatum V} (hD : D ∈ m.lfpBlocks) {c : Nat} (hc : c < D.k)
     {cv : ConstantVal} {caps : IndCaps} (hf : env.find? (D.member c) = some (.indInfo cv caps))
-    {tyC : Expr} (hfam : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC)
+    {tyC : Expr} (hfam : ConLeche.familyTelescope ops env cv caps = .ok tyC)
     {us : List Level} (hul : us.length = D.lps.length) (φ : Name → Nat) :
     cv.levelParams = D.lps ∧
     (tyC.instantiateLevelParams cv.levelParams us).hasFvar = false ∧
@@ -286,30 +291,12 @@ theorem familyInst {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
 
 /-! ## The key's parameters against the family telescope -/
 
-theorem checkSpineAt_certs {env : Env} {d : Nat} :
-    ∀ {ds : List Expr} {T : Expr},
-      ConLeche.checkSpineAt (pureOps .verified) env d T ds = .ok () →
-      ConLeche.Rules.CertsF env d T ds
-  | [], _, _ => .nil
-  | a :: as, T, h => by
-    unfold ConLeche.checkSpineAt at h
-    split at h
-    · obtain ⟨ta, hta, h⟩ := ConLeche.exceptBind_ok h
-      obtain ⟨b, hb, h⟩ := ConLeche.exceptBind_ok h
-      cases b with
-      | false => simp [throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at h
-      | true =>
-        simp only [↓reduceIte] at h
-        exact .cert (ConLeche.Rules.inferTypeCore_bridge hta) (ConLeche.Rules.isDefEqCore_bridge hb)
-          (checkSpineAt_certs h)
-    · simp [throw, throwThe, MonadExceptOf.throw] at h
-
 theorem familyKeyCheck_inv {env : Env} {find? : Name → Option ConstantInfo} {d : Nat} {c : Name}
     {cv : ConstantVal} {caps : IndCaps} (hf : find? c = some (.indInfo cv caps)) {us : List Level}
     {ds : List Expr}
-    (h : ConLeche.familyKeyCheck (pureOps .verified) env find? d c us ds = .ok ()) :
-    ∃ tyC, ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC ∧
-      ConLeche.checkSpineAt (pureOps .verified) env d
+    (h : ConLeche.familyKeyCheck ops env find? d c us ds = .ok ()) :
+    ∃ tyC, ConLeche.familyTelescope ops env cv caps = .ok tyC ∧
+      ConLeche.checkSpineAt ops env d
         (tyC.instantiateLevelParams cv.levelParams us) ds = .ok () := by
   unfold ConLeche.familyKeyCheck at h
   rw [hf] at h
@@ -360,12 +347,12 @@ the key's scope, its leaves the key's parameters', `nIdx` binders over the block
 sort (`Level.isEquiv`), its domains hole-free; at every frame placing and grading the key's
 parameters it is graded, and where they fit the block's parameters it reads as the block's index
 telescope at their values over the block's universe. -/
-theorem keyInstS {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M) {ctx : NestCtx}
+theorem keyInstS {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M) {ctx : NestCtx}
     (hfind : ∀ n, ctx.find? n = env.find? n) {D : LfpDatum V} (hD : D ∈ m.lfpBlocks) {c : Nat}
     (hc : c < D.k) {hi : Nat} {us : List Level} {ds : List Expr} {nI : Nat} {cty : Expr}
-    (hnI : ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env hi
+    (hnI : ConLeche.nestInstType (m := CheckM) ctx ops env hi
       ⟨D.member c, us, ds⟩ = .ok (nI, cty))
-    (hkey : ConLeche.familyKeyCheck (pureOps .verified) env ctx.find? hi (D.member c) us ds
+    (hkey : ConLeche.familyKeyCheck ops env ctx.find? hi (D.member c) us ds
       = .ok ())
     (hul : us.length = D.lps.length) (hdl : ds.length = D.nP) (hds : KeyArgsOk ds hi) :
     cty.looseBVarsBounded 0 = true ∧ Expr.WScoped hi cty ∧
@@ -407,7 +394,7 @@ theorem keyInstS {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M) {ctx 
   have hfrT : Frame hi (tyC.instantiateLevelParams cvC.levelParams us) :=
     ⟨ConLeche.Expr.WScoped.of_not_hasFvar hcl, hbcl, fun l hl => by
       rw [hnl] at hl; exact absurd hl List.not_mem_nil⟩
-  obtain ⟨-, hpeel⟩ := Rules.certsF_sound m (rulesInputsS_of m hoff φ) (checkSpineAt_certs hspine)
+  obtain ⟨-, hpeel⟩ := checkSpineAt_sem (hoff.cl φ) hspine
     hfrT (fun x hx => ⟨(hds x hx).2.1, (hds x hx).1, (hds x hx).2.2⟩) σ
     (fun l hl => by rw [hnl] at hl; exact absurd hl List.not_mem_nil) (fun x hx => (hσ x hx).1)
     (hsem σ ρ₀).1.1

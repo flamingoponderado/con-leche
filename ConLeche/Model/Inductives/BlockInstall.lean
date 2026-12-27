@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.BlockOverride
 public import ConLeche.Model.Inductives.BlockLfpOk
 public import ConLeche.Model.Inductives.BlockFormers
@@ -47,6 +49,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps BlockShape M
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## The constructors' cons loop -/
 
@@ -403,9 +407,9 @@ omit [SetTheory V] in
 /-- **Constructor `j` of member `c`, as checked** (`SumCtorRun`, at the formers'
 environment). -/
 theorem blockCtor_run
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
     {c j : Nat} (hc : c < p₁.k) (hj : j < (blkMem p₁ c).ctors.length) :
-    ∃ sorts, ConLeche.SumCtorRun .verified env₁ env₁ (blkMem p₁ c).cvT.name p₁.lps p₁.nP
+    ∃ sorts, ConLeche.SumCtorRun ops env₁ env₁ (blkMem p₁ c).cvT.name p₁.lps p₁.nP
       (blkMem p₁ c).nIdx p₁.resSort p₁.isProp p₁.large (blkCtor p₁ c j).1 (blkCtor p₁ c j).2
       (blkMem p₁ c).cvT (blkCtor p₁ c j).1 sorts := by
   obtain ⟨sortss, -, hS⟩ := hCtors.2 c (blkMem p₁ c) (blkMem_getElem? hc)
@@ -425,11 +429,11 @@ theorem blkCtor_mem {p : BlockShape} {c j : Nat} (hj : j < (blkMem p c).ctors.le
 formers' environment valued as the base off the stored names: official's domain agreement
 (`checkStructDomsAt`, against the member's own former) read by the definitional-equality claim,
 then the members' parameter agreement (`blockFormers_parsTeleEq`). -/
-theorem blockCtor_parsTeleEq (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (mX : EnvModel V env₁) (hoffX : OffBase env₁ mX.M) (hagX : AgreeOn env m.M mX.M)
+theorem blockCtor_parsTeleEq (m : EnvModel V env) (hoff : OpsAt ops env m.M)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (mX : EnvModel V env₁) (hoffX : OpsAt ops env₁ mX.M) (hagX : AgreeOn env m.M mX.M)
     (isorts : List (List Level)) {c j : Nat} (hc : c < p₁.k)
     (hj : j < (blkMem p₁ c).ctors.length) (ψ : Name → Nat) :
     TeleEq (teleS mX.M ψ p₁.nP (blkCtor p₁ c j).1.type)
@@ -449,14 +453,14 @@ theorem blockCtor_parsTeleEq (m : EnvModel V env) (hoff : OffBase env m.M)
   have hwT : WellDenoted mX.M ψ σ₀ ρ₀ (blkMem p₁ c).cvT.type :=
     (WD_congr_M hagX ρ₀ hcrT).mp (blockFormer_sem m hoff hInd hAt hc ψ).1.1
   have hpin : ∀ i, i < p₁.nP → ∃ a b, fvsP[i]? = some a ∧ tfvs[i]? = some b ∧
-      ConLeche.isDefEqCore .verified false env₁ i a.fvarTypeD b.fvarTypeD = .ok true := by
+      Rules.DefEqSem mX.M ψ i a.fvarTypeD b.fvarTypeD := by
     intro i hi
     obtain ⟨a, b, ha, hb, hd⟩ := ConLeche.checkStructDomsAt_inv hdoms i hi
     rw [List.getElem?_map] at hb
     obtain ⟨b', hb', rfl⟩ := Option.map_eq_some_iff.mp hb
-    exact ⟨a, b', ha, hb', by rw [Nat.zero_add] at hd; exact hd⟩
+    exact ⟨a, b', ha, hb', by rw [Nat.zero_add] at hd; exact (hoffX.cl ψ).defeq hd⟩
   have h1 := teleEq_of_prefixFits p₁.nP hsC hsT fun k hk zs =>
-    fitsS_evalTele_iff_of_defeq (harvestClaims mX hoffX ψ) hfC hlbC hsC hwC hfT hlbT hsT hwT hopC
+    fitsS_evalTele_iff_of_defeq hfC hlbC hsC hwC hfT hlbT hsT hwT hopC
       hopT hpin k hk zs
   have h2 := blockFormers_parsTeleEq m hoff hInd hAt isorts c hc ψ
   have h3 : teleS mX.M ψ p₁.nP (blkMem p₁ c).cvT.type = teleS m.M ψ p₁.nP (blkMem p₁ c).cvT.type :=
@@ -480,9 +484,9 @@ variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
 
 /-- **The formers valued by their leaves** (`blockFormers_leaves` at the run datum's former
 leaves): the model of the formers' environment whose block names are the former leaves. -/
-theorem blockFormers_real (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+theorem blockFormers_real (m : EnvModel V env) (hoff : OpsAt ops env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup) (isorts : List (List Level)) :
@@ -520,15 +524,15 @@ covered.  Premises from the other lanes: the datum's level locality and the clau
 obligations (`BlockData.lfpClause`'s `hidxOk`, `hfitAcc`, `hresIdxFit`, `hfieldsOk`; `hparsFit`
 is `blockFormers_parsFit`), and the constructors' crest facts (`hcrest`, the crest part of
 `BlockData.ofStored_lfpOk`'s `hctor`). -/
-theorem blockCtors_model (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+theorem blockCtors_model (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M] (hoff : OpsAt ops env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hresC : ∀ c ∈ p.allCtors, ConLeche.reservedBasisNames.contains c.1.name = false)
     (hnd : p.memberNames.Nodup) (hndC : (p.allCtors.map (·.1.name)).Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
     (isorts : List (List Level))
     (hloc : (BlockData.ofRun m.M p₁ isorts).LvLocal)
     (hidxOk : ∀ (ψ : Name → Nat) (ps : List V),
@@ -611,6 +615,7 @@ theorem blockCtors_model (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : L
   -- the formers, valued by their leaves
   obtain ⟨mF, hagF, hLF, hoffF, hcovF, hvalF⟩ :=
     blockFormers_real m hoff hcov hInd hAt hlps hresM hnd isorts
+  replace hoffF : OpsAt ops env₁ mF.M := opsAt mF hagF hoffF
   have hnd₁ : p₁.memberNames.Nodup := by rw [hnm]; exact hnd
   have hOF : AgreeOff env₁ p₁.memberNames m.M mF.M :=
     agreeOff_of_run hInd hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds hagF

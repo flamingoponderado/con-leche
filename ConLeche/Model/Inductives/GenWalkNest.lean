@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenWalkRec
 
 public section
@@ -33,6 +34,8 @@ open ConLeche (Env Expr Name Level ConstantVal CheckM NestCtx NestHole NestField
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. One container field -/
 
@@ -46,7 +49,7 @@ among the trees `T`. -/
     (anc : List NestHole) (kids : List PosTree),
     nd = closeTelescope bs dep w ∧ w.getAppFn = .const n us ∧ ctx.names.contains n = false ∧
     ConLeche.nestContainer ctx n = some (nPc, L) ∧ w.getAppArgs.length = nPc + nI ∧
-    ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env (ctx.hiAt prog.length)
+    ConLeche.nestInstType (m := CheckM) ctx (ConLeche.pureOps .verified) env (ctx.hiAt prog.length)
       ⟨n, us, w.getAppArgs.take nPc⟩ = .ok (nI, cty) ∧
     (∀ x ∈ w.getAppArgs.drop nPc, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) ∧
     (∀ x ∈ w.getAppArgs.take nPc, x.bvarB = 0 ∧ Expr.WScoped (ctx.hiAt prog.length) x) ∧
@@ -70,7 +73,7 @@ theorem NestRead.mono {M : Name → List Nat → V} {φ : Name → Nat} {env : E
 
 private theorem posD_nestReadS_aux {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
     {env : Env} (hred : RedSound M φ env) {J : PosJ} {ts : List PosTree}
-    (h : PosD (pureOps .verified) env ctx J ts) :
+    (h : PosD ops env ctx J ts) :
     ∀ {prog : List NestHole} {dep kb : Nat} {e : Expr} {k : NestFieldKind} {nf : Expr},
       J = .field prog dep kb e k nf → ∀ b, k = .nested b →
       ctx.hiAt prog.length ≤ dep → Frame dep e → ∀ {P : (Nat → V) → Prop}, FrameDom M φ P e →
@@ -139,7 +142,7 @@ private theorem posD_nestReadS_aux {M : Name → List Nat → V} {φ : Name → 
       have : (n, cty) ∈ grp := List.mem_of_getElem? (by rw [← List.head?_eq_getElem?]; exact hhead)
       exact List.mem_map_of_mem (f := (·.1)) this
     refine ⟨hfw.2.1, hfw.1, [], w, n, us, nPc, nI, L, cty, grp, prog₀, ts, rfl, hfn, hnm, hq,
-      hlen, hnI, hidx, fun x hx => ⟨(hds x hx).1, hdsw x hx⟩, hgrp, List.mem_singleton_self _,
+      hlen, ConLeche.OpsW.nestInstType_eq (ops := ops) ▸ hnI, hidx, fun x hx => ⟨(hds x hx).1, hdsw x hx⟩, hgrp, List.mem_singleton_self _,
       ?_, ?_, trivial, fun x hx => (nomatch hx), fun σ hσ => ⟨?_, fun as hfit => ?_⟩⟩
     · intro m hm; exact absurd hm (Nat.not_lt_zero _)
     · simpa using hfw
@@ -155,7 +158,7 @@ private theorem posD_nestReadS_aux {M : Name → List Nat → V} {φ : Name → 
     subst h1 h2 h3 h4 h6
     obtain ⟨hfw, -, hPw, heq⟩ := whnf_stepS hred hw hfr hP
     refine ⟨hfw.2.1, hfw.1, [], w, n, us, nPc, nI, L, cty, grp, [], ts, rfl, hfn, hnm, hq,
-      hlen, hnI, hidx, fun x hx => ⟨(hds x hx).1, Expr.WScoped.mono
+      hlen, ConLeche.OpsW.nestInstType_eq (ops := ops) ▸ hnI, hidx, fun x hx => ⟨(hds x hx).1, Expr.WScoped.mono
         (by simp only [NestCtx.hiAt]; omega) (hdsw x hx)⟩, hmem, List.mem_singleton_self _,
       ?_, ?_, trivial, fun x hx => (nomatch hx), fun σ hσ => ⟨?_, fun as hfit => ?_⟩⟩
     · intro m hm; exact absurd hm (Nat.not_lt_zero _)
@@ -177,7 +180,7 @@ derivation's trees. -/
 theorem posD_nestRead {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {env : Env}
     (hred : RedSound M φ env) {prog : List NestHole} {dep kb : Nat} {e : Expr}
     {k : NestFieldKind} {nf : Expr} {ts : List PosTree}
-    (h : PosD (pureOps .verified) env ctx (.field prog dep kb e k nf) ts) (b : Bool)
+    (h : PosD ops env ctx (.field prog dep kb e k nf) ts) (b : Bool)
     (hk : k = .nested b) (hhi : ctx.hiAt prog.length ≤ dep) (hfr : Frame dep e)
     {P : (Nat → V) → Prop} (hP : FrameDom M φ P e) :
     NestRead M φ env ctx prog dep P ts nf e :=
@@ -213,7 +216,7 @@ theorem NestTele.mono {M : Name → List Nat → V} {φ : Name → Nat} {env : E
 
 private theorem tele_nestTeleS_aux {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
     {env : Env} (hred : RedSound M φ env) {J : PosJ} {ts : List PosTree}
-    (h : PosD (pureOps .verified) env ctx J ts) :
+    (h : PosD ops env ctx J ts) :
     ∀ {prog : List NestHole} {base nF j : Nat} {cur : Expr} {ks : List NestFieldKind}
       {nds : List Expr} {res : Expr},
       J = .tele prog base nF j cur ks nds res → ctx.hiAt prog.length ≤ base + j →
@@ -253,7 +256,7 @@ private theorem tele_nestTeleS_aux {M : Name → List Nat → V} {φ : Name → 
 theorem tele_nestTele {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {env : Env}
     (hred : RedSound M φ env) {prog : List NestHole} {base nF j : Nat} {cur : Expr}
     {ks : List NestFieldKind} {nds : List Expr} {res : Expr} {ts : List PosTree}
-    (h : PosD (pureOps .verified) env ctx (.tele prog base nF j cur ks nds res) ts)
+    (h : PosD ops env ctx (.tele prog base nF j cur ks nds res) ts)
     (hhi : ctx.hiAt prog.length ≤ base + j) (hfr : Frame (base + j) cur) {P : (Nat → V) → Prop}
     (hP : FrameDom M φ P cur) :
     NestTele M φ env ctx prog ts ks nds (base + j) P cur :=
@@ -341,7 +344,7 @@ theorem rootFieldNest_read {M₁ : Name → List Nat → V} {p : ConLeche.BlockS
     (h : RootReads M₁ p env₁ d ψ ps c j) (hred : RedSound M₁ ψ env₁)
     (hd : d.nP + d.k = (rootCtx p env₁).hiAt 0)
     {ks : List NestFieldKind} {nds : List Expr} {cur : Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env₁ (rootCtx p env₁)
+    (htele : PosD ops env₁ (rootCtx p env₁)
       (.tele [] ((rootCtx p env₁).hiAt 0) (d.nF c j) 0 (rootCrest p env₁ c j) ks nds cur) ts)
     (hfr : Frame ((rootCtx p env₁).hiAt 0) (rootCrest p env₁ c j))
     (hst : ((rootCrest p env₁ c j).stripPis (d.nF c j)).isSome = true) {i : Nat} {b : Bool}
@@ -353,7 +356,7 @@ theorem rootFieldNest_read {M₁ : Name → List Nat → V} {p : ConLeche.BlockS
       (rootCtx p env₁).names.contains n = false ∧
       ConLeche.nestContainer (rootCtx p env₁) n = some (nPc, L) ∧
       w.getAppArgs.length = nPc + nI ∧
-      ConLeche.nestInstType (m := CheckM) (rootCtx p env₁) (pureOps .verified) env₁
+      ConLeche.nestInstType (m := CheckM) (rootCtx p env₁) ops env₁
         ((rootCtx p env₁).hiAt 0) ⟨n, us, w.getAppArgs.take nPc⟩ = .ok (nI, cty) ∧
       (∀ x ∈ w.getAppArgs.drop nPc,
         x.nestOcc (rootCtx p env₁).names (rootCtx p env₁).nP ((rootCtx p env₁).hiAt 0) = false) ∧
@@ -380,7 +383,8 @@ theorem rootFieldNest_read {M₁ : Name → List Nat → V} {p : ConLeche.BlockS
   rw [Nat.add_zero, ← hd] at hT
   obtain ⟨Pi, ⟨bs, w, n, us, nPc, nI, L, cty, grp, anc, kids, h1, h2, h3, h4, h5, h6, h7, h8, h9,
     h10, h11, h12, h13, h14, hv⟩, hPi⟩ := nestTele_get i hT b hin hk
-  refine ⟨bs, w, n, us, nPc, nI, L, cty, grp, anc, kids, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
+  refine ⟨bs, w, n, us, nPc, nI, L, cty, grp, anc, kids, h1, h2, h3, h4, h5,
+    ConLeche.OpsW.nestInstType_eq (ops := ops) ▸ h6, h7, h8, h9, h10,
     h11, h12, h13, h14, fun X hX fs hfs => ?_⟩
   have hσ0 : holeFrames d ψ ps (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) []) := ⟨X, hX, rfl⟩
   have hF := OpenFits.take i (rootReads_openFits h hX hst hfs)

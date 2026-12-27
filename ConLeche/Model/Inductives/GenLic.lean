@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Verify.Inductives.RecStageFacts
@@ -37,12 +38,14 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape TargetMaj
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- **The block-install facts the elimination guard's uniqueness reads** (see the module
 docstring). -/
 structure GenLicIn {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) : Prop where
   /-- the block's datum has the block's result sort as its width -/
@@ -63,7 +66,7 @@ structure GenLicIn {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestSt
 /-- **The elimination guard's uniqueness from the run** (`GenStageInputs.lic`). -/
 theorem genLic_run {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -139,7 +142,7 @@ outside class has the block's result sort as its width (`wOut`), never zero unde
 (`blockLargeElim_counting`: an outside class sets the container bit). -/
 theorem genLic_member {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)

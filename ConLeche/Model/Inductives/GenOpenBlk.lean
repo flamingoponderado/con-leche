@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.BlockStep
 public import ConLeche.Model.Inductives.GenRuleRowsRun
 import ConLeche.Model.Inductives.GenRecPreRun
@@ -31,6 +32,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape TargetMaj
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. Records of every recorded block -/
 
@@ -102,7 +105,7 @@ theorem genOutRec_spec {mC : EnvModel V envC} {DB : LfpDatum V} {g : ConLeche.Cl
 checked major (`GenRecRun.cls_run`), outside, whose run selects a covered block holding it
 (`tgtOutCls_selR`). -/
 theorem genOut_rec
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (hcov : LfpCover mC []) (DB : LfpDatum V) {c : Nat}
     (hc : c < out.length) (hm : (genCi R.g R.rd c).member = none) :
     TgtOutCls mC (genCi R.g R.rd c) (genOutDc mC DB R.g R.rd c) (genOutMc mC DB R.g R.rd c)
@@ -124,7 +127,7 @@ theorem genOut_rec
 /-- **The class data of a run are clauses** (`hC` of `GenOpen`): the block's own clause at the
 member classes, the selected records' at the outside ones. -/
 theorem genClsS_ok_run
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (hcov : LfpCover mC []) {DB : LfpDatum V}
     (hDB : DB ∈ mC.lfpBlocks) (hmB : ∀ c, c < out.length → ∀ t,
       (genCi R.g R.rd c).member = some t → t < DB.k) (ψ : Name → Nat) :

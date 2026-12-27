@@ -1,6 +1,8 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenClsRhs
+public import ConLeche.Model.Inductives.OpsLane
 import ConLeche.Model.Claims
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.Deep
@@ -25,16 +27,13 @@ frame is a graded type at every fit of the frame (`genIhTy_graded`, `GenClsRhs`'
 The minor premise's own grading does not reach it (a `WDOpen` reaches a domain only past
 members of the earlier ones, which may be empty); the stored recursor type's INFERENCE does:
 
-* `infer_openPis_dom` — a successful inference of a telescope infers each opened domain at its
-  depth, and reduces its type to a sort;
-* `sortRowAt` — an inferred domain at depth `d`, framed and with its leaves placed, is graded
-  and lies in its sort (the claims);
+* `TyLane.minor` — the row of each binder of a prefix domain opened at the rule prefix, read by
+  `domOk_row`;
 * `eval_erasedEq` / `WD_erasedEq` — `eval` and the invariant read no annotation, so they agree
   on erasure-equal terms (the reopened stored type is the generator's pieces up to erasure,
   `open_of_erasedEq_closeTelescope`);
-* `genIhTy_graded` — the stored type opened at its minor slot (inferred there, then by depth
-  invariance `inferTypeCore_depth_inv` at the rule prefix), the minor domain opened at the
-  rule prefix to its `ih` binder: inferred, its leaves the prefix's and the fields' openers,
+* `genIhTy_graded` — the stored type opened at its minor slot, the minor domain opened at the
+  rule prefix to its `ih` binder: graded, its leaves the prefix's and the fields' openers,
   placed by the frame's fit (`FitsS_openTele_mem`) and graded by the stored type's grading
   (`wdOpen_dom_at`) and the minor domain's (its fields come first).
 -/
@@ -48,6 +47,8 @@ open ConLeche (Env Expr Name Level ClassGen ClassGenScoped ClassRead ClassCtor
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. Erasure invariance -/
 
@@ -200,68 +201,6 @@ theorem fvarLeaves_lt_of_fvarsBelow {d : Nat} :
     rw [Expr.WScoped] at hw
     simp only [Expr.fvarLeaves] at hl
     exact ihe hb hw l hl
-
-/-! ## 2. Inference along an opened telescope -/
-
-/-- **A successful inference of a telescope infers every opened domain** at its depth, its type
-reducing to a sort. -/
-theorem infer_openPis_dom {env : Env} :
-    ∀ (n : Nat) {d : Nat} {e s : Expr} {fvs : List Expr} {o : Expr},
-      openPisAtFvars n e d = some (fvs, o) →
-      inferTypeCore .verified false env d e = .ok s →
-      ∀ k, k < n → ∃ t u, inferTypeCore .verified false env (d + k)
-          (fvs.getD k default).fvarTypeD = .ok t ∧
-        whnf .verified false env (d + k) t = .ok (.sort u)
-  | 0, _, _, _, _, _, _, _, k, hk => absurd hk (Nat.not_lt_zero _)
-  | n + 1, d, e, s, fvs, o, hop, hinf, k, hk => by
-    match e, hop with
-    | .forallE ty bd, hop =>
-      simp only [openPisAtFvars] at hop
-      split at hop
-      · next fvs' o' hop' =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at hop
-        obtain ⟨rfl, -⟩ := hop
-        cases k with
-        | zero =>
-          have h := hinf
-          rw [ConLeche.inferTypeCore_forallE_eq] at h
-          obtain ⟨tty, htty, h⟩ := exceptBind_ok h
-          obtain ⟨w0, hw0, h⟩ := exceptBind_ok h
-          cases w0 with
-          | sort u => exact ⟨tty, u, by simpa [Expr.fvarTypeD] using htty, by simpa using hw0⟩
-          | _ => simp [throw, throwThe, MonadExceptOf.throw] at h
-        | succ k =>
-          obtain ⟨-, -, bt₁, hbt₁, -, -⟩ := inferTypeCore_forallE_peel hinf
-          obtain ⟨t, u, ht, hu⟩ := infer_openPis_dom n hop' hbt₁ k (by omega)
-          refine ⟨t, u, ?_, ?_⟩
-          · rw [show d + (k + 1) = d + 1 + k by omega]; simpa using ht
-          · rw [show d + (k + 1) = d + 1 + k by omega]; exact hu
-      · exact nomatch hop
-    | .bvar _, hop | .fvar _ _, hop | .sort _, hop | .const _ _, hop | .app _ _, hop
-    | .lam _ _, hop | .letE _ _ _, hop | .lit _, hop | .proj _ _ _, hop =>
-      simp [openPisAtFvars] at hop
-
-/-! ## 3. The sort row at a depth -/
-
-/-- **An inferred type at depth `d`**, framed, its leaves placed, its inferred type reducing to
-a sort: graded, a member of that sort's universe. -/
-theorem sortRowAt {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
-    {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
-    {d : Nat} {e t : Expr} {u : Level}
-    (hinf : inferTypeCore .verified false env d e = .ok t)
-    (hw : whnf .verified false env d t = .ok (.sort u)) (hf : Frame d e)
-    {σ : Nat → V} (hσ : FvarsOk M φ σ e) :
-    WellDenotedTy M φ σ ρ₀ e := by
-  obtain ⟨hwd, hgt, hm⟩ := hI hinf hf σ hσ
-  have hsub : ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves :=
-    ConLeche.inferTypeCore_fvarLeaves hwf hinf hf.1
-  have hft : Frame d t :=
-    ⟨ConLeche.inferTypeCore_WScoped hwf hinf hf.1,
-      ConLeche.inferTypeCore_looseBVars hwf hinf hf.1 hf.2.1 hf.2.2,
-      fun l hl => hf.2.2 l (hsub l hl)⟩
-  have heq := (hW hw hft σ (fun l hl => hσ l (hsub l hl)) hgt.1 hgt.2.ne_pt).2
-  rw [heq, eval_sort] at hm
-  exact ⟨hwd, IsTy_of_mem_univ hm⟩
 
 /-! ## 4. Helpers -/
 
@@ -596,16 +535,14 @@ set_option maxHeartbeats 1600000 in
 -- one walk through the stored type's inference, two openings and the frame's placement
 /-- **Every `ih` binder type of the generated rule is a graded type at every frame fit**
 (`WD_classGenRule`'s `hihTy`): the stored recursor type `T` (of any recursor of the family: the
-prefix is shared) is inferred at the constructors' environment; its minor slot's domain is
-inferred at its depth, hence (depth invariance) at the rule prefix, where it opens to the
-declared fields and the `ih` binders, each inferred at its depth: that is the row
-`genIhTy_graded_of_row` asks for. -/
-theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
-    {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
-    {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T S : Expr}
+prefix is shared) carries the row of every binder of a minor slot's domain opened at the rule
+prefix (`TyLane.minor`): that is the row `genIhTy_graded_of_row` asks for. -/
+theorem genIhTy_graded {env : Env} {M : Name → List Nat → V}
+    {φ : Name → Nat} (hcl : OpsClaims ops env M φ)
+    {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hinf : ConLeche.TyLane ops env g.pre.length T) (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
     {s cls : Nat} {C : Name} (hslot : genSlotOf g cls C = some s) {x : ClassCtor}
     (hx : x ∈ g.ctors.getD cls []) (hxC : x.cv.name = C)
@@ -624,15 +561,7 @@ theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List
             (Expr.mkAppN (g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs]))) := by
   refine genIhTy_graded_of_row hg hT hmot0 hTf hWT hslot hx hxC hfind hrule ?_
   intro xsO ys restO rest2 n N hopT hkn hkpre hDkS hop2 k _ hk hFr σ hσ
-  obtain ⟨t1, -, hinf1, -⟩ := infer_openPis_dom _ hopT hinf (g.nP + s) hkn
-  rw [Nat.zero_add] at hinf1
-  have hinf2 : inferTypeCore .verified false env g.pre.length
-      (xsO.getD (g.nP + s) default).fvarTypeD = .ok t1 := by
-    rw [ConLeche.inferTypeCore_depth_inv hwf (Expr.WScoped.to_wscopedB (hDkS.mono (by omega)).1)
-      (Expr.WScoped.to_wscopedB hDkS.1)]
-    exact hinf1
-  obtain ⟨t2, u2, hinf3, hw3⟩ := infer_openPis_dom _ hop2 hinf2 k hk
-  exact sortRowAt hwf hW hI hinf3 hw3 hFr hσ
+  exact domOk_row hcl (hinf.minor hopT (g.nP + s) hkn hkpre hop2 k hk) hFr hσ
 
 /-! ## 6. The calls of a graded `ih` binder -/
 
@@ -707,12 +636,12 @@ set_option maxHeartbeats 800000 in
 prefix fit and fields fitting the declared field telescope (`hdecl`: a decoding fit gives it,
 F4's `decInv_of_declared`), every `ih` of the family's data calls a recursor of the family, its
 indices numbering the callee class's, the callee's motive applied spine-ok and off the point. -/
-theorem genCallTy_fit {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
-    {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
-    {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T S : Expr}
+theorem genCallTy_fit {env : Env} {M : Name → List Nat → V}
+    {φ : Name → Nat} (hcl : OpsClaims ops env M φ)
+    {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hinf : ConLeche.TyLane ops env g.pre.length T) (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
     {c j : Nat} (R : GenRuleRun g rd K c j) :
     ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs → ∀ fs : List V,
@@ -738,11 +667,11 @@ theorem genCallTy_fit {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
   obtain ⟨bs, idx, hparts, hmq, -⟩ := hihE l qq hqq
   have hrec := genIhdS_getElem (M := M) (φ := φ) (xs := xs) (fs := fs) rfl hqq hop hws hparts
   rw [List.getElem?_eq_getElem hl] at hrec
-  obtain ⟨hcl, hlt⟩ := R.callee qq (List.mem_of_getElem? hqq)
+  obtain ⟨hcle, hlt⟩ := R.callee qq (List.mem_of_getElem? hqq)
   rw [Option.some.inj hrec]
   refine ⟨hlt, fun as has => ?_⟩
   dsimp only at has ⊢
-  rw [hcl]
+  rw [hcle]
   have htyD' : ScB g.pre.length (genCtorAt g rd c j).tyD := (hg.tyD _ _ R.mem).mono (by
     have := (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1; omega)
   obtain ⟨hfl, hfvs0, -⟩ := ScB.openPis hop htyD'
@@ -759,7 +688,7 @@ theorem genCallTy_fit {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
       obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
       obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem hk)
       rw [hye]; exact ScB.fvar (by omega) hty) (by omega)
-  have hty := genIhTy_graded hwf hW hI hg hT hmot0 hinf hTf hWT hslot R.mem rfl R.find hrule
+  have hty := genIhTy_graded hcl hg hT hmot0 hinf hTf hWT hslot R.mem rfl R.find hrule
     xs fs hxs hfs l qq fvs ws bs idx res hqq hop hws hparts
   obtain ⟨hsp, hne⟩ := genIh_spine hxl hfvsk hq1 hwq hmq hparts hty as has
   refine ⟨?_, hsp, hne⟩
@@ -768,12 +697,12 @@ theorem genCallTy_fit {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
 
 /-- **F7's `callTy` from the stored type's inference** (`genCallTy_fit` at a decoding fit:
 `hdecl`, F4's `decInv_of_declared`). -/
-theorem genCallTy_of {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
-    {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
-    {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T S : Expr}
+theorem genCallTy_of {env : Env} {M : Name → List Nat → V}
+    {φ : Name → Nat} (hcl : OpsClaims ops env M φ)
+    {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hinf : ConLeche.TyLane ops env g.pre.length T) (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
     {C : TgtCls V} (hrun : ∀ c, c < K → ∀ j, j < C.nCt c → GenRuleRun g rd K c j)
     (hdecl : ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
@@ -787,7 +716,7 @@ theorem genCallTy_of {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List N
       SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
       appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt :=
   fun xs hxs c hc j hj i fs hi hf =>
-    genCallTy_fit hwf hW hI hg hT hmot0 hinf hTf hWT (hrun c hc j hj) xs hxs fs
+    genCallTy_fit hcl hg hT hmot0 hinf hTf hWT (hrun c hc j hj) xs hxs fs
       (hdecl xs hxs c hc j hj i fs hi hf)
 
 end ConLeche.Model

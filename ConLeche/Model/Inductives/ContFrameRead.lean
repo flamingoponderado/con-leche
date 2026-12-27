@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.ContKey
 public import ConLeche.Model.Inductives.ContAccRel
 import ConLeche.Model.Inductives.PosDerivShape
@@ -55,6 +57,8 @@ open ConLeche (Env Expr Name Level ConstantVal ConstantInfo IndCaps CheckM NestC
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## Syntax -/
 
@@ -306,7 +310,7 @@ end Readings
 
 /-- **A container frame at a recorded block holding its head** (the premises of `FrameReadS`
 the reading uses). -/
-structure FrameAt {env : Env} (m : EnvModel V env) (ctx : NestCtx) (prog : List NestHole)
+structure FrameAt (ops : ConLeche.CheckerOps ConLeche.CheckM) {env : Env} (m : EnvModel V env) (ctx : NestCtx) (prog : List NestHole)
     (us : List Level) (ds : List Expr) (grp : List (Name × Expr)) (D : LfpDatum V) : Prop where
   cov : ContCover m ctx
   hD : D ∈ m.lfpBlocks
@@ -315,10 +319,10 @@ structure FrameAt {env : Env} (m : EnvModel V env) (ctx : NestCtx) (prog : List 
   hlenP : ds.length = D.nP
   key : KeyArgsOk ds (ctx.hiAt prog.length)
   nodup : (grp.map (·.1)).Nodup
-  inst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env
+  inst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx ops env
     (ctx.hiAt prog.length) ⟨p.1, us, ds⟩ = .ok (nI, p.2)
   mates : grp.map (·.1) = (grp.headD default).1 :: ConLeche.nestFrameMates ctx (grp.headD default).1
-  keyty : ∀ p ∈ grp, ConLeche.familyKeyCheck (pureOps .verified) env ctx.find?
+  keyty : ∀ p ∈ grp, ConLeche.familyKeyCheck ops env ctx.find?
     (ctx.hiAt prog.length) p.1 us ds = .ok ()
 
 namespace FrameAt
@@ -326,26 +330,26 @@ namespace FrameAt
 variable {env : Env} {m : EnvModel V env} {ctx : NestCtx} {prog : List NestHole}
   {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatum V}
 
-theorem kN (F : FrameAt m ctx prog us ds grp D) : D.names.length = D.k :=
+theorem kN (F : FrameAt ops m ctx prog us ds grp D) : D.names.length = D.k :=
   (m.lfp_ok D F.hD).2.2.2.1.1
 
-theorem member_get (F : FrameAt m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+theorem member_get (F : FrameAt ops m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
     D.member c = D.names[c]'(by rw [F.kN]; exact hc) := by
   unfold LfpDatum.member
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [F.kN]; exact hc),
     Option.getD_some]
 
-theorem member_mem (F : FrameAt m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+theorem member_mem (F : FrameAt ops m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
     D.member c ∈ D.names := by
   rw [F.member_get hc]; exact List.getElem_mem _
 
-theorem idxOf_member (F : FrameAt m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+theorem idxOf_member (F : FrameAt ops m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
     D.names.idxOf (D.member c) = c := by
   rw [F.member_get hc]
   exact (F.cov.block D F.hD).nodup.idxOf_getElem c (by rw [F.kN]; exact hc)
 
 /-- **The frame's group is the recorded block.** -/
-theorem grp_iff (F : FrameAt m ctx prog us ds grp D) (n : Name) :
+theorem grp_iff (F : FrameAt ops m ctx prog us ds grp D) (n : Name) :
     n ∈ grp.map (·.1) ↔ n ∈ D.names := by
   obtain ⟨mm, hmm, hhd⟩ := F.head
   have hblk : ConLeche.nestBlockOf ctx (grp.headD default).1 = D.names := by
@@ -370,7 +374,7 @@ theorem grp_iff (F : FrameAt m ctx prog us ds grp D) (n : Name) :
       exact ⟨by rw [hblk]; exact h, hn⟩
 
 /-- A group member's position in the recorded block. -/
-theorem grp_member (F : FrameAt m ctx prog us ds grp D) {i : Nat} (hi : i < grp.length) :
+theorem grp_member (F : FrameAt ops m ctx prog us ds grp D) {i : Nat} (hi : i < grp.length) :
     D.names.idxOf grp[i].1 < D.k ∧ D.member (D.names.idxOf grp[i].1) = grp[i].1 := by
   have hm : grp[i].1 ∈ D.names :=
     (F.grp_iff _).mp (List.mem_map.mpr ⟨_, List.getElem_mem hi, rfl⟩)
@@ -383,19 +387,19 @@ theorem grp_member (F : FrameAt m ctx prog us ds grp D) {i : Nat} (hi : i < grp.
 @[expose] def gidx (grp : List (Name × Expr)) (D : LfpDatum V) (c : Nat) : Nat :=
   (grp.map (·.1)).idxOf (D.member c)
 
-theorem gidx_lt (F : FrameAt m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+theorem gidx_lt (F : FrameAt ops m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
     gidx grp D c < grp.length := by
   have := List.idxOf_lt_length_of_mem ((F.grp_iff _).mpr (F.member_mem hc))
   simpa [gidx] using this
 
-theorem gidx_get (F : FrameAt m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+theorem gidx_get (F : FrameAt ops m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
     (grp[gidx grp D c]'(F.gidx_lt hc)).1 = D.member c := by
   have := List.getElem_idxOf (xs := grp.map (·.1)) (x := D.member c)
     (by rw [List.length_map]; exact F.gidx_lt hc)
   rw [List.getElem_map] at this
   exact this
 
-theorem gidx_member (F : FrameAt m ctx prog us ds grp D) {i : Nat} (hi : i < grp.length) :
+theorem gidx_member (F : FrameAt ops m ctx prog us ds grp D) {i : Nat} (hi : i < grp.length) :
     gidx grp D (D.names.idxOf grp[i].1) = i := by
   unfold gidx
   rw [(F.grp_member hi).2]
@@ -403,7 +407,7 @@ theorem gidx_member (F : FrameAt m ctx prog us ds grp D) {i : Nat} (hi : i < grp
   rw [List.getElem_map] at this
   exact this
 
-theorem member_gidx (F : FrameAt m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+theorem member_gidx (F : FrameAt ops m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
     D.names.idxOf (grp[gidx grp D c]'(F.gidx_lt hc)).1 = c := by
   rw [F.gidx_get hc, F.idxOf_member hc]
 
@@ -421,7 +425,7 @@ variable {env : Env} {m : EnvModel V env} {ctx : NestCtx} {prog : List NestHole}
   grp.map fun p => D.names.idxOf p.1
 
 /-- **A group member's hole type**, read (`keyInstS` at the member). -/
-theorem FrameAt.keyInst (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M) {i : Nat}
+theorem FrameAt.keyInst (F : FrameAt ops m ctx prog us ds grp D) (hoff : OpsAt ops env m.M) {i : Nat}
     (hi : i < grp.length) :
     let c := D.names.idxOf grp[i].1
     grp[i].2.looseBVarsBounded 0 = true ∧ Expr.WScoped (ctx.hiAt prog.length) grp[i].2 ∧
@@ -445,7 +449,7 @@ theorem FrameAt.keyInst (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env
 
 /-- **The frame's hole values sit in the group's hole types** at a frame placing and grading the
 key's parameters and fitting the block's. -/
-theorem FrameAt.holeVal_mem (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
+theorem FrameAt.holeVal_mem (F : FrameAt ops m ctx prog us ds grp D) (hoff : OpsAt ops env m.M)
     {φ : Name → Nat} {σ₀ : Nat → V} (hσ : ∀ x ∈ ds, FvarsOk m.M φ σ₀ x ∧ WellDenoted m.M φ σ₀ ρ₀ x)
     (hfit : FitsS (D.params (keyLv D φ us)) (keyVals m.M φ ds σ₀)) {Y : Nat → V}
     (hY : InTupleSpace (D.w (keyLv D φ us)) D.N (D.idx (keyLv D φ us) (keyVals m.M φ ds σ₀)) Y)
@@ -502,7 +506,7 @@ theorem hiAt_frame' (ctx : NestCtx) (prog : List NestHole) (us : List Level) (ds
 
 /-- **The frame relation is a hole relation of the frame's walk** (the old `frameRelA_holeRelA`),
 where the block lives at the walk's level above `Prop`. -/
-theorem FrameAt.holeRel (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
+theorem FrameAt.holeRel (F : FrameAt ops m ctx prog us ds grp D) (hoff : OpsAt ops env m.M)
     {φ : Name → Nat} {w : Nat} {P₀ : (Nat → V) → Prop} {R₀ : FrameRel V}
     (hR₀ : HoleRelA w ctx prog P₀ R₀) (hW : w ≠ 0 → D.w (keyLv D φ us) = w) :
     HoleRelA w ctx ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
@@ -557,7 +561,7 @@ theorem mem_grpHoles {hi : Nat} {grp : List (Name × Expr)} {a : Expr}
 (the `ctors` judgment's premise; the old `crest_frameT`): its leaves are the key's parameters' and
 the holes' (`fvarLeaves_nestCrest`), the holes sit in their hole types (`holeVal_mem`), and the
 `ctors` rule inferred a sort for it (`sortRowAtF`). -/
-theorem FrameAt.crestDom (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
+theorem FrameAt.crestDom (F : FrameAt ops m ctx prog us ds grp D) (hoff : OpsAt ops env m.M)
     {φ : Name → Nat} {w : Nat} {P₀ : (Nat → V) → Prop} {R₀ : FrameRel V}
     (hR₀ : HoleRelA w ctx prog P₀ R₀)
     (hgr : ∀ σ, P₀ σ → ∀ x ∈ ds, FvarsOk m.M φ σ x ∧ WellDenoted m.M φ σ ρ₀ x)
@@ -565,8 +569,8 @@ theorem FrameAt.crestDom (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase en
     (hbcl : cty.looseBVarsBounded 0 = true)
     (hcr : ConLeche.nestCrest (grp.map (·.1)) us ds (ConLeche.grpHoles (ctx.hiAt prog.length) grp)
       cty = some crest)
-    (hty : (pureOps .verified).inferType env (ctx.hiAt prog.length + grp.length) crest = .ok ty)
-    (hsort : (pureOps .verified).ensureSort env (ctx.hiAt prog.length + grp.length) ty = .ok u) :
+    (hty : ops.inferType env (ctx.hiAt prog.length + grp.length) crest = .ok ty)
+    (hsort : ops.ensureSort env (ctx.hiAt prog.length + grp.length) ty = .ok u) :
     Frame (ctx.hiAt prog.length + grp.length) crest ∧
       FrameDom m.M φ (frDom m φ ctx prog us ds grp D R₀) crest := by
   have hlen : (grp.map (·.1)).length ≤ (ConLeche.grpHoles (ctx.hiAt prog.length) grp).length := by
@@ -630,7 +634,7 @@ theorem FrameAt.crestDom (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase en
         · rw [← eval_congr_σ hag _ hfb]; exact hTy
       · obtain ⟨x, hx, hlx⟩ := hlv l hla
         exact hds x hx l hlx
-  obtain ⟨hwd, hmem⟩ := sortRowAtF (harvestClaims m hoff φ) m.wf hty hsort hfr _ hσc
+  obtain ⟨hwd, hmem⟩ := sortRowAtF (hoff.cl φ) hty hsort hfr _ hσc
   exact ⟨hσc, hwd, IsTy_of_mem_univ hmem⟩
 
 end Walk
@@ -683,13 +687,13 @@ parameters by the key's, each canonical hole by its member's frame hole. -/
     Nat → V :=
   frameExt hi σ₀ ((grpMms D grp).map (D.holeVal (keyLv D φ us) (keyVals m.M φ ds σ₀) Y))
 
-theorem FrameAt.frSub_par (F : FrameAt m ctx prog us ds grp D) {q : Nat} (hq : q < D.nP) :
+theorem FrameAt.frSub_par (F : FrameAt ops m ctx prog us ds grp D) {q : Nat} (hq : q < D.nP) :
     frSub D (ctx.hiAt prog.length) grp ds q = ds[q]'(by rw [F.hlenP]; exact hq) := by
   unfold frSub
   rw [ite_eq_left hq, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [F.hlenP]; exact hq),
     Option.getD_some]
 
-theorem FrameAt.frSub_hole (F : FrameAt m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+theorem FrameAt.frSub_hole (F : FrameAt ops m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
     frSub D (ctx.hiAt prog.length) grp ds (D.nP + c) =
       .fvar (ctx.hiAt prog.length + gidx grp D c) (grp[gidx grp D c]'(F.gidx_lt hc)).2 := by
   unfold frSub
@@ -697,7 +701,7 @@ theorem FrameAt.frSub_hole (F : FrameAt m ctx prog us ds grp D) {c : Nat} (hc : 
   show (ConLeche.grpHoles (ctx.hiAt prog.length) grp).getD (gidx grp D c) default = _
   simp [ConLeche.grpHoles, List.getD_eq_getElem?_getD, F.gidx_lt hc]
 
-theorem FrameAt.frSub_closed (F : FrameAt m ctx prog us ds grp D) :
+theorem FrameAt.frSub_closed (F : FrameAt ops m ctx prog us ds grp D) :
     ∀ i, i < D.nP + D.k → (frSub D (ctx.hiAt prog.length) grp ds i).looseBVarsBounded 0 = true := by
   intro i hi
   by_cases hp : i < D.nP
@@ -707,7 +711,7 @@ theorem FrameAt.frSub_closed (F : FrameAt m ctx prog us ds grp D) :
 
 /-- **The substituted variables read, at the frame's frame, as the recorded crest's frame**: the
 key's values, then the holes of the tuple. -/
-theorem FrameAt.frSub_val (F : FrameAt m ctx prog us ds grp D) {φ : Name → Nat}
+theorem FrameAt.frSub_val (F : FrameAt ops m ctx prog us ds grp D) {φ : Name → Nat}
     (σ₀ Y : Nat → V) {l : Nat} (hl : l < D.nP + D.k) :
     substFvarsVal m.M φ (D.nP + D.k) (D.nP + D.k) (frSub D (ctx.hiAt prog.length) grp ds)
         (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y) l =
@@ -741,7 +745,7 @@ canonical crest substituted (`Expr.frameCrest_eq`); at the frame's frame of a fi
 frame and a tuple of the space its telescope is the recorded fields at the key's values and the
 tuple's holes, and its body is member `g`'s frame hole applied to arguments reading as the
 recorded result indices. -/
-theorem FrameAt.crestRead (F : FrameAt m ctx prog us ds grp D) (φ : Name → Nat) {g j : Nat}
+theorem FrameAt.crestRead (F : FrameAt ops m ctx prog us ds grp D) (φ : Name → Nat) {g j : Nat}
     (hg : g < D.k) (hj : j < D.nctors g) {cv : ConstantVal} {nF : Nat} {iT : Name}
     (hfc : env.find? (D.ctorName g j) = some (.ctorInfo cv D.nP nF iT)) {crest : Expr}
     (hcr : ConLeche.nestCrest (grp.map (·.1)) us ds (ConLeche.grpHoles (ctx.hiAt prog.length) grp)
@@ -832,7 +836,7 @@ root): it opens at the base; every opened domain is erasure-equal to its field's
 theorem teleD_open {env : Env} (henv : ConLeche.EnvWF env) {ctx : NestCtx}
     {prog : List NestHole} {nF : Nat} {crest cur : Expr} {ks : List NestFieldKind}
     {nds : List Expr} {ts : List PosTree} (hcl : crest.looseBVarsBounded 0 = true)
-    (htele : PosD (pureOps .verified) env ctx
+    (htele : PosD ops env ctx
       (.tele prog (ctx.hiAt prog.length) nF 0 crest ks nds cur) ts) :
     ∃ (xs : List Expr) (rest : Expr),
       ConLeche.openPisAtFvars nF (closeTelescope nds (ctx.hiAt prog.length) cur)
@@ -865,7 +869,7 @@ theorem walkedCtorAcc {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
     {φ : Name → Nat} {w : Nat} {ctx : NestCtx} {prog : List NestHole} {cnP kk nF : Nat}
     (hhi : ctx.hiAt prog.length = cnP + kk) (hcP : ctx.nP = cnP)
     {crest cur : Expr} {ks : List NestFieldKind} {nds : List Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env ctx
+    (htele : PosD ops env ctx
       (.tele prog (ctx.hiAt prog.length) nF 0 crest ks nds cur) ts)
     (hU4 : ((List.range nF).any fun i => ks.getD i .ordinary != .ordinary &&
       ConLeche.structUsedLater (closeTelescope nds (ctx.hiAt prog.length) cur) 0 i) = false)
@@ -1022,7 +1026,7 @@ theorem frFrame_ge {φ : Name → Nat} {hi : Nat} {σ₀ Y : Nat → V} {l : Nat
 /-- **N2**: at two enclosing frames agreeing off the holes, fitting the block, placing and grading
 the key's parameters, a member's index telescopes at the two key values have one function space
 over the universe (the instance type reads no hole, `keyInstS`). -/
-theorem FrameAt.n2 (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
+theorem FrameAt.n2 (F : FrameAt ops m ctx prog us ds grp D) (hoff : OpsAt ops env m.M)
     {φ : Name → Nat} {σ₀ σ₀' : Nat → V}
     (hag : ∀ l, ¬ (ctx.nP ≤ l ∧ l < ctx.hiAt prog.length) → σ₀ l = σ₀' l)
     (hσ : ∀ x ∈ ds, FvarsOk m.M φ σ₀ x ∧ WellDenoted m.M φ σ₀ ρ₀ x)
@@ -1039,7 +1043,7 @@ theorem FrameAt.n2 (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
   exact invOnF_of_nestOcc (M := m.M) (φ := φ) hocc σ₀ σ₀' hag
 
 /-- N2's index sets. -/
-theorem FrameAt.n2_idx (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
+theorem FrameAt.n2_idx (F : FrameAt ops m ctx prog us ds grp D) (hoff : OpsAt ops env m.M)
     {φ : Name → Nat} {σ₀ σ₀' : Nat → V}
     (hag : ∀ l, ¬ (ctx.nP ≤ l ∧ l < ctx.hiAt prog.length) → σ₀ l = σ₀' l)
     (hσ : ∀ x ∈ ds, FvarsOk m.M φ σ₀ x ∧ WellDenoted m.M φ σ₀ ρ₀ x)
@@ -1115,14 +1119,14 @@ set_option maxHeartbeats 1600000 in
 -- support's three kinds of items, in one proof (the old `frameCtor_acc` and `frame_item_*`)
 /-- **One walked frame constructor is accessible** (the old `frameCtor_acc`; see the module
 docstring), where the block lives at the walk's level above `Prop`. -/
-theorem FrameAt.ctorAcc (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
+theorem FrameAt.ctorAcc (F : FrameAt ops m ctx prog us ds grp D) (hoff : OpsAt ops env m.M)
     {φ : Name → Nat} {w : Nat} {P₀ : (Nat → V) → Prop} {R₀ : FrameRel V}
     (hR₀ : HoleRelA w ctx prog P₀ R₀)
     (hgr : ∀ σ, P₀ σ → ∀ x ∈ ds, FvarsOk m.M φ σ x ∧ WellDenoted m.M φ σ ρ₀ x)
     (hW : w ≠ 0 → D.w (keyLv D φ us) = w) {g j : Nat} (hg : g < D.k) (hj : j < D.nctors g)
     {cv : ConstantVal} {nF : Nat} {iT : Name}
     (hfc : env.find? (D.ctorName g j) = some (.ctorInfo cv D.nP nF iT))
-    (hwk : CtorWalkedA m φ w ctx ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
+    (hwk : CtorWalkedA ops m φ w ctx ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
       (ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
       (ConLeche.grpHoles (ctx.hiAt prog.length) grp) (frDom m φ ctx prog us ds grp D R₀)
       (frRel m φ ctx prog us ds grp D R₀) (cv, nF)) :
@@ -1457,11 +1461,11 @@ theorem groupCtors_mem_inv {ctx : NestCtx} {n : Nat} :
 
 /-- **THE NESTED FRAME RULE'S READING HALF** (`FrameReadS`, see the module docstring): at a model
 of the walk's environment valued as the base off its stored names. -/
-theorem frameReadS_of {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat)
-    (w : Nat) (ctx : NestCtx) : FrameReadS m φ w ctx := by
+theorem frameReadS_of {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M) (φ : Name → Nat)
+    (w : Nat) (ctx : NestCtx) : FrameReadS ops m φ w ctx := by
   intro prog us ds grp ctors ts _hne _hhd _hhdC hnd hinst _hblk hgrp hctors hkty _hwalk ih hok D hD
     mm hmm hhead hul hlenP hkey P₀ R₀ hR₀ hgr
-  have F : FrameAt m ctx prog us ds grp D :=
+  have F : FrameAt ops m ctx prog us ds grp D :=
     ⟨hok.1, hD, ⟨mm, hmm, hhead⟩, hul, hlenP, hkey, hnd, hinst, hgrp, hkty⟩
   -- N3
   have hN3 : ∀ σ σ', fitRel D (keyLv D φ us) (keyVals m.M φ ds) R₀ σ σ' → ∀ c, InGrp D grp c →
@@ -1516,10 +1520,10 @@ end FrameRead
 rule `frameReadS_of`): at a model of the formers' environment valued as the base off its stored
 names and covering every stored inductive but the block's members. -/
 theorem ofRun_fitAcc_nested {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
-    (hoff₁ : OffBase env₁ m₁.M) {p : ConLeche.BlockShape}
+    (hoff₁ : OpsAt ops env₁ m₁.M) {p : ConLeche.BlockShape}
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
     {pos : ConLeche.NestState} (isorts : List (List Level))
-    (hrun : RootRun env₁ p kinds nfs pos) (hcov : LfpCover m₁ p.memberNames)
+    (hrun : RootRun ops env₁ p kinds nfs pos) (hcov : LfpCover m₁ p.memberNames)
     (hC : ∀ (ψ : Name → Nat) (ps : List V),
       FitsS ((BlockData.ofRun M₀ p isorts).params ψ) ps →
       ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →

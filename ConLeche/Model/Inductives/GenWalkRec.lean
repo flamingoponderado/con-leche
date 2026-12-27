@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenWalkRun
 
 public section
@@ -29,6 +30,8 @@ open ConLeche (Env Expr Name NestCtx NestHole NestFieldKind PosD PosJ PosTree pu
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. One recursive field -/
 
@@ -66,7 +69,7 @@ every fit. -/
 
 private theorem posD_recReadS_aux {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
     {env : Env} (hred : RedSound M φ env) {J : PosJ} {ts : List PosTree}
-    (h : PosD (pureOps .verified) env ctx J ts) :
+    (h : PosD ops env ctx J ts) :
     ∀ {prog : List NestHole} {dep kb : Nat} {e : Expr} {k : NestFieldKind} {nf : Expr},
       J = .field prog dep kb e k nf → ∀ t, (k = .recursive t ∨ k = .reflexive t) →
       ctx.hiAt 0 ≤ dep → Frame dep e → ∀ {P : (Nat → V) → Prop}, FrameDom M φ P e →
@@ -171,7 +174,7 @@ private theorem posD_recReadS_aux {M : Name → List Nat → V} {φ : Name → N
 theorem posD_recRead {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {env : Env}
     (hred : RedSound M φ env) {prog : List NestHole} {dep kb : Nat} {e : Expr}
     {k : NestFieldKind} {nf : Expr} {ts : List PosTree}
-    (h : PosD (pureOps .verified) env ctx (.field prog dep kb e k nf) ts) (t : Nat)
+    (h : PosD ops env ctx (.field prog dep kb e k nf) ts) (t : Nat)
     (hk : k = .recursive t ∨ k = .reflexive t) (hhi : ctx.hiAt 0 ≤ dep) (hfr : Frame dep e)
     {P : (Nat → V) → Prop} (hP : FrameDom M φ P e) :
     RecRead M φ ctx (ctx.hiAt prog.length) dep P t nf e :=
@@ -192,7 +195,7 @@ reflexive field has its `RecRead` under the earlier input domains opened at thei
 
 private theorem tele_recTeleS_aux {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
     {env : Env} (hred : RedSound M φ env) {J : PosJ} {ts : List PosTree}
-    (h : PosD (pureOps .verified) env ctx J ts) :
+    (h : PosD ops env ctx J ts) :
     ∀ {prog : List NestHole} {base nF j : Nat} {cur : Expr} {ks : List NestFieldKind}
       {nds : List Expr} {res : Expr},
       J = .tele prog base nF j cur ks nds res → ctx.hiAt 0 ≤ base + j → Frame (base + j) cur →
@@ -230,7 +233,7 @@ private theorem tele_recTeleS_aux {M : Name → List Nat → V} {φ : Name → N
 theorem tele_recTele {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {env : Env}
     (hred : RedSound M φ env) {prog : List NestHole} {base nF j : Nat} {cur : Expr}
     {ks : List NestFieldKind} {nds : List Expr} {res : Expr} {ts : List PosTree}
-    (h : PosD (pureOps .verified) env ctx (.tele prog base nF j cur ks nds res) ts)
+    (h : PosD ops env ctx (.tele prog base nF j cur ks nds res) ts)
     (hhi : ctx.hiAt 0 ≤ base + j) (hfr : Frame (base + j) cur) {P : (Nat → V) → Prop}
     (hP : FrameDom M φ P cur) :
     RecTele M φ ctx (ctx.hiAt prog.length) ks nds (base + j) P cur :=
@@ -302,7 +305,7 @@ theorem rootField_read {M₁ : Name → List Nat → V} {p : ConLeche.BlockShape
     (h : RootReads M₁ p env₁ d ψ ps c j) (hred : RedSound M₁ ψ env₁)
     (hd : d.nP + d.k = (rootCtx p env₁).hiAt 0)
     {ks : List NestFieldKind} {nds : List Expr} {cur : Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env₁ (rootCtx p env₁)
+    (htele : PosD ops env₁ (rootCtx p env₁)
       (.tele [] ((rootCtx p env₁).hiAt 0) (d.nF c j) 0 (rootCrest p env₁ c j) ks nds cur) ts)
     (hfr : Frame ((rootCtx p env₁).hiAt 0) (rootCrest p env₁ c j))
     (hst : ((rootCrest p env₁ c j).stripPis (d.nF c j)).isSome = true)

@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.BlockInstall
 public import ConLeche.Model.Inductives.GenClsSem
 import ConLeche.Model.Inductives.BlockEvalKit
@@ -46,6 +48,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps BlockShape M
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## Telescopes at a use's levels -/
 
@@ -178,7 +182,7 @@ theorem blockCtors_find (hndC : (p₁.allCtors.map (·.1.name)).Nodup) {c j : Na
 omit [SetTheory V] in
 /-- The formers' environment's lookups survive the constructors' conses. -/
 theorem blockCtors_ext
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss) :
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss) :
     ∀ n ci, env₁.find? n = some ci →
       (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci := by
   intro n ci hf
@@ -192,7 +196,7 @@ theorem blockCtors_ext
 
 omit [SetTheory V] in
 theorem blockInds_isProp
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁)) :
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁)) :
     p₁.isProp = (Level.isEquiv p₁.resSort .zero) := by
   obtain ⟨-, -, -, s0, -, -, hq, -⟩ := ConLeche.checkBlockInds_shape hInd
   subst hq; rfl
@@ -203,13 +207,13 @@ whose block names are the leaves.  Premises from other lanes: the datum's level 
 (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
 smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
 constructor check's field sorts `FieldSorts`, below the block's sort). -/
-theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+theorem blockTables_towerOk (m : EnvModel V env) (hoff : OpsAt ops env m.M)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hnd : p.memberNames.Nodup) (hndC : (p.allCtors.map (·.1.name)).Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
     (isorts : List (List Level))
     (hloc : (BlockData.ofRun m.M p₁ isorts).LvLocal)
     (hcrest : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∃ ty : Expr,
@@ -467,9 +471,9 @@ theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
 lane's premise) at every model of an environment extending the constructors' whose block
 names are the former leaves: `ofStored_resIdx` at each stored constructor. -/
 theorem blockCtors_genResIdx
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
     (hndC : (p.allCtors.map (·.1.name)).Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
     (M₀ : Name → List Nat → V) (isorts : List (List Level))
     (hloc : (BlockData.ofRun M₀ p₁ isorts).LvLocal)
     (hcrest : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∃ ty : Expr,
@@ -511,13 +515,13 @@ theorem blockCtors_genResIdx
 model `mC`): at every model `M` of an environment `E` extending the constructors' environment
 that agrees with `mC.M` there and has the tower projection law, the law holds with the block's
 tables pushed. -/
-theorem blockTables_towerOk_at (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+theorem blockTables_towerOk_at (m : EnvModel V env) (hoff : OpsAt ops env m.M)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hnd : p.memberNames.Nodup) (hndC : (p.allCtors.map (·.1.name)).Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
     (isorts : List (List Level))
     (hloc : (BlockData.ofRun m.M p₁ isorts).LvLocal)
     (hcrest : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∃ ty : Expr,

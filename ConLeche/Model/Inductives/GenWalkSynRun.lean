@@ -34,6 +34,7 @@ resp. the member hole; a frame hole (`inProgress`) needs a frame.
 -/
 
 namespace ConLeche.Model
+set_option linter.unusedSectionVars false
 
 open ConLeche (Env Expr Name Level NestCtx NestHole NestFieldKind PosD PosJ PosTree CheckerOps
   CheckM closeTelescope)
@@ -55,7 +56,7 @@ open ConLeche (Env Expr Name Level NestCtx NestHole NestFieldKind PosD PosJ PosT
 
 section Out
 
-variable {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx}
+variable {ops : CheckerOps CheckM} [hWO : ConLeche.OpsW ops] {env : Env} {ctx : NestCtx}
 
 /-- **A field's walk output** (`FieldOut`), from the walk's whnf keeping bvar-closedness,
 scoping and resolution. -/
@@ -376,12 +377,12 @@ section Run
 open ConLeche (BlockShape NestState ConstantInfo ConstantVal TargetMajor GenRecRun ClassMajorRun
   NestCtxOk SeedOk nestSeedOf pureOps mkFEnv)
 
-variable {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}
+variable {ops : CheckerOps CheckM} [hWO : ConLeche.OpsW ops] {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
 /-- **The run's context is the root walk's.** -/
 theorem genRun_rootCtx
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out) :
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out) :
     R.ctx = rootCtx p env₁ ∧ R.holes = rootHoles p env₁ ∧ R.ctx.params = rootFvs p ∧
       ∃ rest, rootOpen p = some (rootFvs p, rest) := by
   obtain ⟨cvTa0, rest, h0, hop, hctx, hh⟩ := ConLeche.genRun_ctx R
@@ -404,8 +405,8 @@ theorem genRun_rootCtx
 the root frame is in the run's final table. -/
 theorem genRun_pos_sub (hwf : ConLeche.EnvWF env₁)
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
-    (hpos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p kinds nfs pos)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
+    (hpos : ConLeche.PositivityRun ops env₁ env₁.find? p kinds nfs pos)
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
     (hT : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false)
     (hcl : ∀ (c : Nat) (cs : List (ConstantVal × Nat)), p.memberCtors[c]? = some cs →
       ∀ (j : Nat) (ctor : ConstantVal × Nat), cs[j]? = some ctor → ctor.1.type.hasFvar = false)
@@ -416,8 +417,8 @@ theorem genRun_pos_sub (hwf : ConLeche.EnvWF env₁)
     intro cv hcv
     obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
     exact hT ms hms
-  have hwsc : ∀ dep e w, (pureOps .verified).whnf env₁ dep e = .ok w → Expr.WScoped dep e →
-      Expr.WScoped dep w := fun dep e w hw hws => ConLeche.whnf_WScoped hwf hw hws
+  have hwsc : ∀ dep e w, ops.whnf env₁ dep e = .ok w → Expr.WScoped dep e →
+      Expr.WScoped dep w := fun dep e w hw hws => ConLeche.whnf_WScoped hwf (ConLeche.OpsW.pure hw) hws
   obtain ⟨cvTa0, fvsP, rest, holes, h1, h2, h3, hder⟩ :=
     ConLeche.checkBlockPositivity_deriv hwsc hpos
   have hctx : NestCtxOk (p.nestCtx fvsP env₁.find?) :=
@@ -454,7 +455,7 @@ theorem genRun_pos_sub (hwf : ConLeche.EnvWF env₁)
   have hst := R.hst
   rw [hctxR] at hst
   -- the classes, checked at the formers' environment
-  have hMR : ∀ M ∈ R.Ms₀, ∃ key, Nonempty (ClassMajorRun .verified (mkFEnv env₁)
+  have hMR : ∀ M ∈ R.Ms₀, ∃ key, Nonempty (ClassMajorRun ops (mkFEnv env₁)
       p R.ctx.params key M) := by
     intro M hM
     obtain ⟨hl0, hall0⟩ := ConLeche.classMajors_run R.hMs₀

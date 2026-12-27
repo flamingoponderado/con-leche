@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.ContKey
 import ConLeche.Model.Rules.Sound
 import ConLeche.Model.Rules.IotaSound
@@ -39,6 +41,8 @@ open ConLeche (Env Expr Name Level ConstantVal ConstantInfo IndCaps CheckM NestC
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- A telescope ending in a sort has its binder count of binders over the sort. -/
 theorem SortTele.of_piBinders {s : Level} : ∀ (e : Expr), e.piBinders.2 = .sort s →
@@ -52,9 +56,9 @@ theorem SortTele.of_piBinders {s : Level} : ∀ (e : Expr), e.piBinders.2 = .sor
 
 /-- **A container inhabits its family telescope** (its stored type or its reduct) at the use
 levels `us`, at every valuation. -/
-theorem familyTelescope_constMem {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem familyTelescope_constMem {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     {C : Name} {cv : ConstantVal} {caps : IndCaps} (hf : env.find? C = some (.indInfo cv caps))
-    {tyC : Expr} (hfam : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC)
+    {tyC : Expr} (hfam : ConLeche.familyTelescope ops env cv caps = .ok tyC)
     {us : List Level} (hus : us.length = cv.levelParams.length) (φ : Name → Nat) (σ : Nat → V)
     (ρ : Nat → V) :
     WellDenotedTy m.M φ σ ρ (tyC.instantiateLevelParams cv.levelParams us) ∧
@@ -100,13 +104,13 @@ theorem familyTelescope_constMem {env : Env} (m : EnvModel V env) (hoff : OffBas
 /-- **A frame hole's whole application inhabits its hole type, from its pieces**: the
 container's record and family telescope at the model's environment, `nestInstType`'s facts
 and the key's certificate run (`checkSpineAt`) there. -/
-theorem frameHole_mem_of {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem frameHole_mem_of {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     {ctx : NestCtx} {hi : Nat} {key : NestKey} {nI : Nat} {cty : Expr} {cvC : ConstantVal}
     {capsC : IndCaps} {tyC : Expr} (hfC : env.find? key.cname = some (.indInfo cvC capsC))
-    (hfam : ConLeche.familyTelescope (pureOps .verified) env cvC capsC = .ok tyC)
+    (hfam : ConLeche.familyTelescope ops env cvC capsC = .ok tyC)
     (hF : ConLeche.NestInstFacts ctx hi key cvC.levelParams tyC nI cty)
-    (hspine : ConLeche.checkSpineAt (pureOps .verified) env hi
-      (tyC.instantiateLevelParams cvC.levelParams key.lvls) key.ds = .ok ())
+    (hspine : ∀ φ : Name → Nat, Rules.CertsFSem m.M φ hi
+      (tyC.instantiateLevelParams cvC.levelParams key.lvls) key.ds)
     (hds : ∀ x ∈ key.ds, Frame hi x) {φ : Name → Nat} {σ : Nat → V}
     (hσ : ∀ x ∈ key.ds, FvarsOk m.M φ σ x) :
     appList (eval m.M φ σ ρ₀ (.const key.cname key.lvls)) (key.ds.map (eval m.M φ σ ρ₀)) ∈ˢ
@@ -114,10 +118,10 @@ theorem frameHole_mem_of {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
       ∀ x ∈ key.ds, WellDenoted m.M φ σ ρ₀ x := by
   have hwfc := m.wf.consts _ (ConLeche.Env.find?_mem hfC)
   have hclT : tyC.hasFvar = false :=
-    ConLeche.familyTelescope_hasFvar (fun d e w hw he => ConLeche.whnf_WScoped m.wf hw he) hfam
+    ConLeche.familyTelescope_hasFvar (fun d e w hw he => ConLeche.OpsW.wscoped m.wf hw he) hfam
       hwfc.1
   have hbT : tyC.looseBVarsBounded 0 = true :=
-    ConLeche.familyTelescope_bounded (fun d e w hw he => ConLeche.whnf_looseBVars m.wf hw he) hfam
+    ConLeche.familyTelescope_bounded (fun d e w hw he => ConLeche.OpsW.loose m.wf hw he) hfam
       hwfc.2.2.2.1
   generalize hT : tyC.instantiateLevelParams cvC.levelParams key.lvls = T at hF hspine
   have hcl : T.hasFvar = false := by rw [← hT, Expr.hasFvar_instantiateLevelParams]; exact hclT
@@ -129,8 +133,7 @@ theorem frameHole_mem_of {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
   have hfrT : Frame hi T :=
     ⟨ConLeche.Expr.WScoped.of_not_hasFvar hcl, hbcl, fun l hl => by
       rw [hnl] at hl; exact absurd hl List.not_mem_nil⟩
-  obtain ⟨hwdds, hpeel⟩ := Rules.certsF_sound m (rulesInputsS_of m hoff φ)
-    (checkSpineAt_certs hspine) hfrT hds σ
+  obtain ⟨hwdds, hpeel⟩ := hspine φ hfrT hds σ
     (fun l hl => by rw [hnl] at hl; exact absurd hl List.not_mem_nil) hσ hTy.1
   have hinst : instPisWith key.ds T = some cty := hT ▸ hF.inst
   have hwd : WellDenoted m.M φ σ ρ₀ cty :=
@@ -161,11 +164,11 @@ a model of the walk's environment, a key checked by `nestInstType` (hole type `c
 `familyKeyCheck` at the scope `hi`, its parameters framed there and placed at `σ`: the
 container applied to the key's values lies in `cty`, a graded type, and the parameters are
 graded. -/
-theorem frameHole_mem {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem frameHole_mem {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     {ctx : NestCtx} (hfind : ∀ n, ctx.find? n = env.find? n) {hi : Nat} {key : NestKey}
     {nI : Nat} {cty : Expr}
-    (hnI : ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env hi key = .ok (nI, cty))
-    (hkey : ConLeche.familyKeyCheck (pureOps .verified) env ctx.find? hi key.cname key.lvls key.ds
+    (hnI : ConLeche.nestInstType (m := CheckM) ctx ops env hi key = .ok (nI, cty))
+    (hkey : ConLeche.familyKeyCheck ops env ctx.find? hi key.cname key.lvls key.ds
       = .ok ())
     (hds : ∀ x ∈ key.ds, Frame hi x) {φ : Name → Nat} {σ : Nat → V}
     (hσ : ∀ x ∈ key.ds, FvarsOk m.M φ σ x) :
@@ -177,6 +180,6 @@ theorem frameHole_mem {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
   obtain ⟨tyC₂, hfam₂, hspine⟩ := familyKeyCheck_inv hfC0 hkey
   have htt : tyC₂ = tyC := by rw [hfam] at hfam₂; exact (Except.ok.inj hfam₂).symm
   rw [htt] at hspine
-  exact frameHole_mem_of m hoff hfC hfam hF hspine hds hσ
+  exact frameHole_mem_of m hoff hfC hfam hF (fun φ => checkSpineAt_sem (hoff.cl φ) hspine) hds hσ
 
 end ConLeche.Model

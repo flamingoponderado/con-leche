@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenNodeLandDer
 public import ConLeche.Model.Inductives.GenWalkDomOutRun
 import ConLeche.Model.Inductives.NodeMonoRun
@@ -36,6 +38,8 @@ open ConLeche (Env Expr Name Level NestCtx NestHole PosTree pureOps ρ₀)
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- A kid's stack read from the bottom at the parent's group: the group's new hole. -/
 theorem kid_occ_grp? {anc : List NestHole} {us : List Level} {ds : List Expr} {hi : Nat}
@@ -57,7 +61,7 @@ member's hole value at the parent's true frame and carrier. -/
 theorem nlValS_kidGrp {env₁ envC : Env} {m₁ : EnvModel V env₁} {mC : EnvModel V envC}
     {ctx : NestCtx} (hcovC : ContCover m₁ ctx) {DB : LfpDatum V}
     (hDB : DB ∈ mC.lfpBlocks) {nP : Nat} {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
-    (hF : NodeListFacts mC ctx ns) (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ ctx t)
+    (hF : NodeListFacts mC ctx ns) (hok : ∀ t ∈ ns, PosNodeOk ops env₁ ctx t)
     (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = [])
     {b : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) (hB : NodeBridge m₁ mC ctx DB ns ψ b)
     (hlive : nlLive mC ctx DB nP ns ψ xs b) {b'' : Nat} (h0'' : 0 < b'') (hb'' : b'' ≤ ns.length)
@@ -73,7 +77,7 @@ theorem nlValS_kidGrp {env₁ envC : Env} {m₁ : EnvModel V env₁} {mC : EnvMo
   have hokid := hkids _ hk
   cases hfrN with
   | frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk =>
-  have F : FrameAt m₁ ctx (ns.getD (b - 1) default).anc (ns.getD (b - 1) default).key.lvls
+  have F : FrameAt ops m₁ ctx (ns.getD (b - 1) default).anc (ns.getD (b - 1) default).key.lvls
       (ns.getD (b - 1) default).key.ds (ns.getD (b - 1) default).grp (nlDb mC DB ns b) :=
     ⟨hcovC, hB.hD, hB.head, hB.hul, hB.hlenP, hB.key, hnd, hinst, hgrp, hkty⟩
   obtain ⟨hmmk, hmem⟩ := F.grp_member hi
@@ -114,9 +118,9 @@ theorem nlValS_kidGrp {env₁ envC : Env} {m₁ : EnvModel V env₁} {mC : EnvMo
 
 /-- **A listed node's group holes, as its kids see them** (see the module docstring). -/
 theorem nodeGrpHolesS_of {env₁ envC : Env} {m₁ : EnvModel V env₁} {mC : EnvModel V envC}
-    (hoff₁ : OffBase env₁ m₁.M) {ctx : NestCtx} (hcovC : ContCover m₁ ctx) {DB : LfpDatum V}
+    (hoff₁ : OpsAt ops env₁ m₁.M) {ctx : NestCtx} (hcovC : ContCover m₁ ctx) {DB : LfpDatum V}
     (hDB : DB ∈ mC.lfpBlocks) {nP : Nat} {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
-    (hF : NodeListFacts mC ctx ns) (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ ctx t)
+    (hF : NodeListFacts mC ctx ns) (hok : ∀ t ∈ ns, PosNodeOk ops env₁ ctx t)
     (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = [])
     {b : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) (hB : NodeBridge m₁ mC ctx DB ns ψ b)
     (htv : nlLive mC ctx DB nP ns ψ xs b →
@@ -131,7 +135,7 @@ theorem nodeGrpHolesS_of {env₁ envC : Env} {m₁ : EnvModel V env₁} {mC : En
   have hokid := hkids _ hk
   cases hfrN with
   | frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk =>
-  have F : FrameAt m₁ ctx (ns.getD (b - 1) default).anc (ns.getD (b - 1) default).key.lvls
+  have F : FrameAt ops m₁ ctx (ns.getD (b - 1) default).anc (ns.getD (b - 1) default).key.lvls
       (ns.getD (b - 1) default).key.ds (ns.getD (b - 1) default).grp (nlDb mC DB ns b) :=
     ⟨hcovC, hB.hD, hB.head, hB.hul, hB.hlenP, hB.key, hnd, hinst, hgrp, hkty⟩
   -- the group hole

@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenRuleCallRun
 public import ConLeche.Model.Inductives.GenRuleWire
 import ConLeche.Model.Inductives.GenRuleDec
@@ -35,6 +37,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ClassGen Cla
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. The kit -/
 
@@ -146,10 +150,10 @@ variable {env : Env} {m : EnvModel V env} {g : ClassGen} {rd : ClassRead} {K : N
 /-- **Every `ih` call at a field fit fits its callee's telescope** (`genFam_callBack` at a fit of
 the declared fields instead of a decoding: the call typing `genCallTy_fit`). -/
 theorem genFam_callFit (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
-    (hwf : ConLeche.EnvWF env) (hW : WhnfClaim env m.M ψ) (hI : InferClaim env m.M ψ)
-    {c0 : Nat} {T S : Expr} (hT : ConLeche.classGenRecTy g c0 = some T)
+    (hcl : OpsClaims ops env m.M ψ)
+    {c0 : Nat} {T : Expr} (hT : ConLeche.classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : ConLeche.inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hinf : ConLeche.TyLane ops env g.pre.length T) (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy m.M ψ σ₀ ρ₀ T) {c j : Nat} (Rr : GenRuleRun g rd K c j)
     {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) {fs : List V}
     (hfs : FitsS (evalTele m.M ψ (setFs σ₀ 0 xs) (genCtorAt g rd c j).nF ρ₀
@@ -157,7 +161,7 @@ theorem genFam_callFit (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K 
     ∀ q ∈ genIhd m.M ψ g rd xs c j fs, q.t < K ∧ ∀ bs, FitsS q.tele bs →
       FitsS ((genFamOf m.M g rd K tys ψ C hC).T q.t) (xs ++ q.is bs ++ [q.x bs]) := by
   intro q hq
-  obtain ⟨ht, hcall⟩ := genCallTy_fit hwf hW hI H.hg hT hmot0 hinf hTf hWT Rr xs hxs fs hfs q hq
+  obtain ⟨ht, hcall⟩ := genCallTy_fit hcl H.hg hT hmot0 hinf hTf hWT Rr xs hxs fs hfs q hq
   refine ⟨ht, fun bs hbs => ?_⟩
   obtain ⟨hisl, hsp, hne⟩ := hcall bs hbs
   have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M ψ ρ₀ σ₀ 0 g.pre) hxs
@@ -187,8 +191,8 @@ set_option maxHeartbeats 1600000 in
 /-- **`GenRuleIn.wd` at a run**: a new rule's right-hand side, instantiated, is graded in the
 recursors' model. -/
 theorem genRuleWd_run
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModel V envC) (hoff : OpsAt ops envC mC.M) (hg : ClassGenScoped R.g)
     (hnames : GenCtorNames R.g)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
@@ -219,7 +223,7 @@ theorem genRuleWd_run
     injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
   obtain ⟨i, ctor, x, gen, -, -, hxi, -, -, -, -, hrr, -, hgen, -, ⟨RR⟩⟩ :=
     R.rule_at ht hrl
-  obtain ⟨-, hnodup, -, hTf, -, hres, S, -, hinf, -⟩ := ConLeche.classConstOk_inv hok0
+  obtain ⟨-, hnodup, -, hTf, -, hres, -⟩ := ConLeche.classConstOk_inv hok0
   have hnd : t.1.levelParams.Nodup := ConLeche.nodup_of_nameNodup hnodup
   have hxe : genCtorAt R.g R.rd c i = x := by
     show (R.g.ctors.getD (R.rd.recCls.getD c 0) []).getD i default = x
@@ -241,8 +245,7 @@ theorem genRuleWd_run
     show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0
       < R.pre.length
     rw [hs', hpl]; exact Nat.add_lt_add_left hsl' _
-  have hinf' : ConLeche.inferTypeCore .verified false envC 0 (genRunTys out c) = .ok S := by
-    rw [htc]; exact hinf
+  have hinf' := genRun_lane R hg hc
   have hTf' : (genRunTys out c).hasFvar = false := by rw [htc]; exact hTf
   have hres' : (genRunTys out c).constsResolve envC = true := by rw [htc]; exact hres
   have hgen' : ConLeche.classGenRule R.g (ConLeche.classRecOf R.rd.recCls R.cvGs)
@@ -253,8 +256,6 @@ theorem genRuleWd_run
   intro us hus
   rw [hrr, WD_instLevels_assign hus RR.hlp ρ₀]
   generalize hψ : Level.assign t.1.levelParams (us.map (Level.eval φ)) = ψ
-  obtain ⟨hW, hI⟩ : WhnfClaim envC mC.M ψ ∧ InferClaim envC mC.M ψ :=
-    ⟨(checkSound mC hoff ψ).2.1, (checkSound mC hoff ψ).2.2.2.1⟩
   have H := HH ψ
   have hWT : WellDenotedTy mC.M ψ σ₀ ρ₀ (genRunTys out c) := H.wd c hc
   -- the stored type at the recursors' model
@@ -294,7 +295,7 @@ theorem genRuleWd_run
     intro xs fs hxs hfs l q fvs ws bs idx res hq hop hws hip
     rw [← hpreEq] at hxs
     rw [← htyDEq] at hfs
-    have h := genIhTy_graded mC.wf hW hI hg hgty' hmot0 hinf' hTf' hWT hslot Rr.mem rfl Rr.find
+    have h := genIhTy_graded (hoff.cl ψ) hg hgty' hmot0 hinf' hTf' hWT hslot Rr.mem rfl Rr.find
       hgen' xs fs hxs hfs l q fvs ws bs idx res hq hop hws hip
     have hqm : q ∈ (genCtorAt R.g R.rd c i).recs := List.mem_of_getElem? hq
     obtain ⟨hb, hix, hfx⟩ := hihdR q hqm
@@ -313,7 +314,7 @@ theorem genRuleWd_run
     rw [← hpreEq] at hxs
     rw [← htyDEq] at hfs
     rw [genIhdS_congr hag hihdR ψ xs fs] at hq
-    obtain ⟨ht', hfit⟩ := genFam_callFit H mC.wf hW hI hgty' hmot0 hinf' hTf' hWT Rr hxs hfs q hq
+    obtain ⟨ht', hfit⟩ := genFam_callFit H (hoff.cl ψ) hgty' hmot0 hinf' hTf' hWT Rr hxs hfs q hq
     have hF := hfit bs hbs
     have hxl : xs.length = R.g.pre.length := FitsS.length_eq (T := openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) hxs
     obtain ⟨hmem, -⟩ := RecFam.leaf_app_mem ((genGm mC.M R.g R.rd out.length (genRunTys out)
@@ -353,8 +354,8 @@ set_option maxHeartbeats 1600000 in
 (`genRuleWd_run`: its λ-telescope is one of types) and the fit of the prefix and the fields
 (`GenFieldsFit`). -/
 theorem genRuleOk_run
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModel V envC) (hoff : OpsAt ops envC mC.M) (hg : ClassGenScoped R.g)
     (hnames : GenCtorNames R.g)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}

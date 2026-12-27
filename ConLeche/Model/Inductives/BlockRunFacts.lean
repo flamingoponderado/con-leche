@@ -1,6 +1,7 @@
 module
 
 import ConLeche.Verify.Inductives.BlockShapeInv
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Cover
 public import ConLeche.Semantics.Inductives.DeclBlock
 import ConLeche.Model.Inductives.BlockInstall
@@ -26,6 +27,8 @@ open ConLeche ConLeche.Semantics ConLeche.SetModel ConLeche.Verify SetTheory
 
 universe w
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 omit [SetTheory V] in
 /-- **The block's constants are under its records' names.** -/
@@ -61,7 +64,7 @@ omit [SetTheory V] in
 block (the formers' and the constructors' constant checks, the recursor stage's freshness). -/
 theorem blockRun_fresh {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (hd : ∀ m ∈ p₀.members, m.declared = m.cvT)
-    (hrun : ConLeche.Semantics.BlockRun env block p₀ env₂) :
+    (hrun : ConLeche.Semantics.BlockRun ops env block p₀ env₂) :
     ∀ n ∈ (ConLeche.blockConstants p₀).map (·.name), env.find? n = none := by
   obtain ⟨ms, hms, -, -, hR⟩ := hrun
   obtain ⟨-, -, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms, kinds,
@@ -75,7 +78,7 @@ theorem blockRun_fresh {env env₂ : Env} {block : List ConstantInfo} {p₀ : Bl
   have hext₂ : ∀ n, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = none →
       env₁.find? n = none := fun n hn =>
     find?_none_of_append (consBlockCtors_consts p₁.nP p₁.ctorGroups env₁) hn
-  have hRec' : ConLeche.genRecCheck (ConLeche.pureOps .verified)
+  have hRec' : ConLeche.genRecCheck ops
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁
       (ConLeche.blockNestedBit p₁ kinds) ctx.params st.ctorNfs.toList
       rd Ms block = .ok outR := hRec
@@ -116,7 +119,7 @@ omit [SetTheory V] in
 theorem natFacts_block {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
     {p₀ : BlockShape} (hN : NatFacts env) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (hres : ∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false)
-    (hrun : ConLeche.Semantics.BlockRun env block p₀ env₂) : NatFacts env₂ := by
+    (hrun : ConLeche.Semantics.BlockRun ops env block p₀ env₂) : NatFacts env₂ := by
   have henv := ConLeche.Semantics.blockRun_env (ConLeche.readBlock_declared hdp) hrun
   refine hN.append (new := (ConLeche.blockConstants p₀).reverse) (by rw [henv]; rfl) fun c hc => ?_
   obtain ⟨b, hb, hn⟩ :=

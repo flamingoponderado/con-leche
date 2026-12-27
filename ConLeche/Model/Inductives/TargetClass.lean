@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Cover
 public import ConLeche.Model.Inductives.TargetClassS
 public import ConLeche.Verify.Inductives.RecCheckRun
@@ -31,6 +32,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal FEnv BlockShape Targ
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- **The target check's constructor reading is coverage's.** -/
 theorem targetCtorsOf_mkFEnv (env : Env) (I : Name) :
@@ -156,10 +159,10 @@ run (`TargetMajorRun.outside`) and coverage: the major's inductive is
 stored and not the block's, and the block owns its constructors — the
 ones `targetMajorOf` read. -/
 theorem tgtOutCls_atR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
-    {mode : CheckMode}
+    {ops : CheckerOps CheckM}
     {p : BlockShape} {pfvs fvs : List Expr}
     {mty : Expr} {M : TargetMajor}
-    (Rm : ConLeche.TargetMajorRun (ConLeche.pureOps mode) (mkFEnv env) p pfvs fvs mty M)
+    (Rm : ConLeche.TargetMajorRun ops (mkFEnv env) p pfvs fvs mty M)
     (hM : M.member = none) {D : LfpDatum V} (hD : D ∈ mp.lfpBlocks) {mm : Nat} (hmm : mm < D.k)
     (hmem : D.member mm = M.ind) :
     ∃ cvI, TgtOutCls mp M D mm cvI := by
@@ -178,10 +181,10 @@ theorem tgtOutCls_atR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
 carrier's coverage records the major's (stored, not the block's)
 inductive as a member of some block, which owns its constructors. -/
 theorem tgtOutCls_ofR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
-    {mode : CheckMode}
+    {ops : CheckerOps CheckM}
     {p : BlockShape} {pfvs fvs : List Expr}
     {mty : Expr} {M : TargetMajor}
-    (Rm : ConLeche.TargetMajorRun (ConLeche.pureOps mode) (mkFEnv env) p pfvs fvs mty M)
+    (Rm : ConLeche.TargetMajorRun ops (mkFEnv env) p pfvs fvs mty M)
     (hM : M.member = none) :
     ∃ D mm cvI, TgtOutCls mp M D mm cvI := by
   obtain ⟨sI, -, -, hnq, -, -, -, -, hinst, -⟩ := Rm.outside_facts hM
@@ -194,9 +197,9 @@ theorem tgtOutCls_ofR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
 /-- **The outside class at the SELECTED block** (`lfpSel`), from the
 major's run. -/
 theorem tgtOutCls_selR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
-    {mode : CheckMode} (D0 : LfpDatum V) {p : BlockShape}
+    {ops : CheckerOps CheckM} (D0 : LfpDatum V) {p : BlockShape}
     {pfvs fvs : List Expr} {mty : Expr} {M : TargetMajor}
-    (Rm : ConLeche.TargetMajorRun (ConLeche.pureOps mode) (mkFEnv env) p pfvs fvs mty M)
+    (Rm : ConLeche.TargetMajorRun ops (mkFEnv env) p pfvs fvs mty M)
     (hM : M.member = none) :
     ∃ mm cvI, TgtOutCls mp M (lfpSel mp D0 M.ind) mm cvI := by
   obtain ⟨sI, -, -, hnq, -, -, -, -, hinst, -⟩ := Rm.outside_facts hM

@@ -94,7 +94,7 @@ structure IndTier (V : Type w) [SetTheory V] : Prop where
     OffBase env m.M → LfpCover m [] → NatFacts env →
     ConLeche.readBlock nPd block = .ok p₀ →
     (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
-    BlockRun env block p₀ env₂ → EnvWF env₂ →
+    BlockRun (pureOps .verified) env block p₀ env₂ → EnvWF env₂ →
     (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
     ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂
   basis_cover : ∀ {E env₂ : Env} {kind : ConLeche.BasisKind} {block : List ConstantInfo}
@@ -274,7 +274,7 @@ theorem basisInstallRun_of_block {env env₂ : Env} {block : List ConstantInfo}
     {nP : Nat} {kind : ConLeche.BasisKind} {p : ConLeche.BlockShape}
     (hk : ConLeche.basisNameHit block = some kind)
     (hok : ConLeche.pinListOk block kind.decls = true)
-    (hdf : ConLeche.readBlock nP block = .ok p) (hrun : BlockRun env block p env₂)
+    (hdf : ConLeche.readBlock nP block = .ok p) (hrun : BlockRun (pureOps .verified) env block p env₂)
     (hfr : ∀ n ∈ (ConLeche.blockConstants p).map (·.name), env.find? n = none) :
     BasisInstallRun env (kind.storedAt block) env₂ := by
   have hd := ConLeche.readBlock_declared hdf

@@ -1,6 +1,7 @@
 module
 
 import ConLeche.Model.Inductives.GenRecFinal
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Inductives.GenExtraRowsTU
 import ConLeche.Model.Inductives.GenRunRows
@@ -37,6 +38,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
@@ -59,13 +62,13 @@ its field count; the datum has the major's constructor count. -/
 
 /-- **`GenStageInputs.names`** from the majors' distinct constructor names. -/
 theorem genCtorNamesS_of
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (h : GenMajNames R.g) : GenCtorNames R.g :=
   fun cls => R.ctor_names_nodup (h cls)
 
 /-- **`GenStageInputs.nCt`**: a class's constructor count (its datum's) is the generator's. -/
 theorem genRun_nCtS
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} (hM : GenMemCtors envC R.g R.rd out.length DB)
     (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc) :
@@ -96,7 +99,7 @@ theorem genRun_nCtS
 /-- **A new recursor's data**: its family position, its stored entry, its rules the class's
 generated ones, its major the generator's class. -/
 theorem genRun_rule_mem
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
@@ -113,7 +116,7 @@ theorem genRun_rule_mem
 /-- **An outside major's constructor, at the post-recursor environment**: the rule's
 constructor is stored there as the record's, at the record's level parameters. -/
 theorem genRun_out_ctor
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     {c : Nat} (hc : c < out.length) (hm : (genCi R.g R.rd c).member = none)
@@ -135,7 +138,7 @@ theorem genRun_out_ctor
 /-- **`GenRuleIn.levels`**: a new rule's constructor takes the rule's levels (plain at a member
 major, the major's levels at an outside one). -/
 theorem genRun_levels
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
@@ -156,7 +159,7 @@ theorem genRun_levels
 /-- **`GenRuleIn.ctorId`**: the rule's constructor is its class's `j`-th, its field count the
 stored one, the class's datum's capability records at the post-recursor environment. -/
 theorem genRun_ctorId
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)

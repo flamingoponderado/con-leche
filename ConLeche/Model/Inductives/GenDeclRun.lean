@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenRunRowsMF
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Model.Inductives.NestPosOut
@@ -38,6 +39,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
@@ -58,7 +61,7 @@ theorem lfp_ctor_stored {env : Env} {m : EnvModel V env} {D : LfpDatum V} (hD : 
 /-- **`GenStageInputs.decl` at a run**: every class's declared constructors read as the
 clause's, from the run, the records, the links and `GenDeclRes`. -/
 theorem genRun_decl
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} (hg : ConLeche.ClassGenScoped R.g)
     (L : GenBlockLink mC R.g R.rd out.length DB)
@@ -363,7 +366,7 @@ theorem lfp_ctor_head {env : Env} {m : EnvModel V env} {D : LfpDatum V} (hD : D 
 /-- **The declared result indices at a run** (`GenDeclRes` at every class), from the block
 install's `LfpResIdx` at every recorded block and the classes' parameter counts. -/
 theorem genRun_declRes
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} (hg : ConLeche.ClassGenScoped R.g)
     (L : GenBlockLink mC R.g R.rd out.length DB)
@@ -468,7 +471,7 @@ theorem genRun_declRes
 /-- **`GenStageInputs.decl` at a run, with the result indices from the block install's
 `LfpResIdx`.** -/
 theorem genRun_decl_lfp
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} (hg : ConLeche.ClassGenScoped R.g)
     (L : GenBlockLink mC R.g R.rd out.length DB)
@@ -487,7 +490,7 @@ set_option maxHeartbeats 1600000 in
 -- motive application inverted: one long syntactic chain
 /-- **`GenStageInputs.idxLen` at a run**: from the stored type's inference. -/
 theorem genRun_idxLen
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hwf : ConLeche.EnvWF envC) (hg : ConLeche.ClassGenScoped R.g) (hnd : GenCtorNames R.g) :
     ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
     ∀ q ∈ (genCtorAt R.g R.rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
@@ -500,16 +503,18 @@ theorem genRun_idxLen
   intro c hc j hj q hq fvs ws bs idx res hop hws hparts
   generalize hxdef : genCtorAt R.g R.rd c j = x at hq hop hws hparts
   -- the stored type and the rule
-  obtain ⟨rc, cls, gty, rhss, -, hcls, -, -, hT, -, -, hok, hrules⟩ := R.out_at hc
+  obtain ⟨rc, cls, gty, rhss, -, hcls, -, ho, hT, -, -, hok, hrules⟩ := R.out_at hc
   have hgc : genClsOf R.rd c = cls := by
     simp [genClsOf, List.getD_eq_getElem?_getD, hcls]
   rw [hgc] at hj
   have hxe : x = (R.g.ctors.getD cls [])[j] := by
     rw [← hxdef, genCtorAt, hgc, List.getD_eq_getElem?_getD (l := R.g.ctors.getD cls []),
       List.getElem?_eq_getElem hj, Option.getD_some]
-  obtain ⟨-, -, -, hTf, -, -, S, -, hinf, -⟩ := ConLeche.classConstOk_inv hok
+  obtain ⟨-, -, -, hTf, -⟩ := ConLeche.classConstOk_inv hok
   change gty.hasFvar = false at hTf
-  change ConLeche.inferTypeCore .verified false envC 0 gty = .ok S at hinf
+  have hlane : ConLeche.TyLane ops envC R.g.pre.length gty := by
+    have h := R.lane c _ ho
+    rwa [(R.prefix_eq hg hc).1] at h
   obtain ⟨-, hall⟩ := ConLeche.classRulesOk_run hrules
   obtain ⟨gen, -, -, hgen, -⟩ := hall j _ (List.getElem?_eq_getElem hj)
   rw [← hxe] at hgen
@@ -594,8 +599,6 @@ theorem genRun_idxLen
   obtain ⟨hxsOl, hxsO, -⟩ := ConLeche.ScB.openPis hopT hTScB
   have hkn : R.g.nP + s < (R.g.pre ++ ifs.map R.g.binder ++ [maj]).length := by simp; omega
   have hkO : R.g.nP + s < xsO.length := by rw [hxsOl]; exact hkn
-  obtain ⟨t1, -, hinf1, -⟩ := infer_openPis_dom _ hopT hinf (R.g.nP + s) hkn
-  rw [Nat.zero_add] at hinf1
   have hnth : ∀ j, j < R.g.pre.length →
       (R.g.pre ++ ifs.map R.g.binder ++ [maj])[j]? = R.g.pre[j]? := fun j hj => by
     rw [List.append_assoc, List.getElem?_append_left hj]
@@ -615,13 +618,7 @@ theorem genRun_idxLen
     rwa [show R.g.pre.getD (R.g.nP + s) default = Tm by
       rw [List.getD_eq_getElem?_getD, hpreT]; rfl] at this
   have hDkS := hScO _ hkO
-  -- the minor domain inferred at the rule prefix, opened there
-  have hinf2 : ConLeche.inferTypeCore .verified false envC R.g.pre.length
-      (xsO.getD (R.g.nP + s) default).fvarTypeD = .ok t1 := by
-    rw [ConLeche.inferTypeCore_depth_inv hwf
-      (ConLeche.Expr.WScoped.to_wscopedB (hDkS.mono (by omega)).1)
-      (ConLeche.Expr.WScoped.to_wscopedB hDkS.1)]
-    exact hinf1
+  -- the minor domain, opened at the rule prefix
   have hbFs : ∀ p ∈ fvs.map R.g.binder ++ ihs, p.looseBVarsBounded 0 = true := by
     intro p hp
     rcases List.mem_append.mp hp with hp | hp
@@ -638,7 +635,6 @@ theorem genRun_idxLen
     R.g.pre.length _ _ hbFs (closeOk_body_bounded hne hokm) (hTE ▸ hDk)
   obtain ⟨hysl, hysS, -⟩ := ConLeche.ScB.openPis hop2 (hDkS.mono (by omega))
   have hkF : x.nF + l < (fvs.map R.g.binder ++ ihs).length := by simp; omega
-  obtain ⟨t2, u2, hinf3, hw3⟩ := infer_openPis_dom _ hop2 hinf2 (x.nF + l) hkF
   have hyk : x.nF + l < ys.length := by rw [hysl]; exact hkF
   have hH : ConLeche.Expr.ErasedEq (ys.getD (x.nF + l) default).fvarTypeD
       (closeTelescope (bs.map R.g.binder) (R.g.pre.length + x.nF)
@@ -665,22 +661,18 @@ theorem genRun_idxLen
         obtain ⟨rfl, rfl⟩ := hi'
         rfl
     · simp only [Prod.mk.injEq] at hi; omega
-  -- the binder's body: inferred at a depth, a sort, the motive applied
-  have hbodyB : ∀ (bs₀ : List Expr), bs₀ = bs →
-      ∃ (d' : Nat) (rest : Expr) (tr : Expr) (ur : Level),
-        ConLeche.Expr.ErasedEq rest
-          (Expr.mkAppN (R.g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs])) ∧
-        ConLeche.inferTypeCore .verified false envC d' rest = .ok tr ∧
-        ConLeche.whnf .verified false envC d' tr = .ok (.sort ur) ∧
-        ∀ k A, k < R.g.pre.length → (k, A) ∈ rest.fvarLeaves →
-          (k, A) ∈ (ys.getD (x.nF + l) default).fvarTypeD.fvarLeaves := by
-    intro bs₀ hbs₀
+  -- the binder opened to its motive application
+  have hWS : ConLeche.Expr.WScoped (R.g.pre.length + x.nF)
+      (ys.getD (x.nF + l) default).fvarTypeD := ConLeche.WScoped.of_fvarsBelow hHS.1 hHb
+  obtain ⟨xs3, rest, hop3, hrestE⟩ : ∃ xs3 rest,
+      openPisAtFvars bs.length (ys.getD (x.nF + l) default).fvarTypeD (R.g.pre.length + x.nF) =
+        some (xs3, rest) ∧
+      ConLeche.Expr.ErasedEq rest
+        (Expr.mkAppN (R.g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs])) := by
     by_cases hb : bs = []
-    · refine ⟨R.g.pre.length + (x.nF + l), (ys.getD (x.nF + l) default).fvarTypeD, t2, u2, ?_,
-        hinf3, hw3, fun _ _ _ h => h⟩
+    · refine ⟨[], _, by rw [hb]; rfl, ?_⟩
       have := hH; rw [hb] at this ⊢; exact this
-    ·
-      have hw := hwqOf q hq1
+    · have hw := hwqOf q hq1
       obtain ⟨-, hxs, -⟩ := ConLeche.ClassGen.ihParts_scoped hw (Nat.le_refl _) hparts
       have hok := (genIh_close hfvsk hq1 hw hmq hparts).1
       have hbnd : ∀ p ∈ bs.map R.g.binder, p.looseBVarsBounded 0 = true := by
@@ -692,29 +684,18 @@ theorem genRun_idxLen
       have hne' : bs.map R.g.binder ≠ [] := by simpa using hb
       obtain ⟨xs3, rest3, hop3, hrest3, -⟩ := open_of_erasedEq_closeTelescope (bs.map R.g.binder)
         (R.g.pre.length + x.nF) _ _ hbnd (closeOk_body_bounded hne' hok) hH
-      have hWS : ConLeche.Expr.WScoped (R.g.pre.length + x.nF)
-          (ys.getD (x.nF + l) default).fvarTypeD :=
-        ConLeche.WScoped.of_fvarsBelow hHS.1 hHb
-      have hinfE : ConLeche.inferTypeCore .verified false envC (R.g.pre.length + x.nF)
-          (ys.getD (x.nF + l) default).fvarTypeD = .ok t2 := by
-        rw [ConLeche.inferTypeCore_depth_inv hwf (ConLeche.Expr.WScoped.to_wscopedB hWS)
-          (ConLeche.Expr.WScoped.to_wscopedB hHS.1)]
-        exact hinf3
-      obtain ⟨n1, hlen3⟩ : ∃ n1, (bs.map R.g.binder).length = n1 + 1 :=
-        ⟨bs.length - 1, by have := List.length_pos_iff.mpr hb; simp; omega⟩
-      rw [hlen3] at hop3
-      obtain ⟨bt, ub, hbt, hub⟩ := ConLeche.inferTypeCore_openPis_body n1 hop3 hinfE
-      refine ⟨_, rest3, bt, ub, hrest3, hbt, ConLeche.ensureSortCore_inv hub, ?_⟩
-      intro k A hk hlf
-      rcases ConLeche.Verify.openPisAtFvars_leaves _ hop3 (k, A) (Or.inl hlf) with h | h
-      · exact h
-      · obtain ⟨i, hi, hfi⟩ := List.getElem_of_mem h
-        obtain ⟨ty', hty'⟩ := ConLeche.openPisAtFvars_index _ _ _ hop3 i xs3[i]
-          (List.getElem?_eq_getElem hi)
-        rw [hty'] at hfi
-        simp only [Expr.fvar.injEq] at hfi
-        omega
-  obtain ⟨d', rest, tr, ur, hrestE, hinfR, hwR, hleafR⟩ := hbodyB bs rfl
+      exact ⟨xs3, rest3, by simpa using hop3, hrest3⟩
+  have hleafR : ∀ k A, k < R.g.pre.length → (k, A) ∈ rest.fvarLeaves →
+      (k, A) ∈ (ys.getD (x.nF + l) default).fvarTypeD.fvarLeaves := by
+    intro k A hk hlf
+    rcases ConLeche.Verify.openPisAtFvars_leaves _ hop3 (k, A) (Or.inl hlf) with h | h
+    · exact h
+    · obtain ⟨i, hi, hfi⟩ := List.getElem_of_mem h
+      obtain ⟨ty', hty'⟩ := ConLeche.openPisAtFvars_index _ _ _ hop3 i xs3[i]
+        (List.getElem?_eq_getElem hi)
+      rw [hty'] at hfi
+      simp only [Expr.fvar.injEq] at hfi
+      omega
   rw [motVar_eq_genMotPos] at hrestE
   obtain ⟨f', as', rfl, hf', has'⟩ := ConLeche.erasedEq_mkAppN_inv _ hrestE
   match f', hf' with
@@ -730,9 +711,8 @@ theorem genRun_idxLen
         rw [List.getD_eq_getElem?_getD, hpreMot]; rfl] at this
       rw [hA]; exact this
     have hendsA := ConLeche.EndsInSort.of_erasedEq _ hAE hends
-    obtain ⟨tf, hinff⟩ := ConLeche.inferTypeCore_mkAppN_fn_inv as' hinfR
-    obtain ⟨-, rfl⟩ := ConLeche.Rules.inferTypeCore_fvar_inv hinff
-    have := ConLeche.inferTypeCore_mkAppN_endsInSort_len as' hinff hendsA hinfR hwR
+    have := hlane.count hopT _ hkn hkpre hop2 (x.nF + l) hkF (R.g.pre.length + x.nF) (by omega)
+      hWS hop3 hendsA
     rw [has', List.length_append, List.length_singleton] at this
     omega
 

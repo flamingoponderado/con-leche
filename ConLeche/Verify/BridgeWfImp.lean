@@ -212,8 +212,8 @@ macro "throwM_elim" h:ident : tactic =>
 /-- The type-slot `ConstWF` facts of a successfully checked constant:
 level parameters, constant resolution, closedness and fvar-freedom are
 all checked outright (the stored type is the declared one). -/
-theorem checkConstantVal_typeWF {env : Env} {cv : ConstantVal}
-    (h : checkConstantVal (pureOps mode) env cv = .ok ()) :
+theorem checkConstantVal_typeWF {ops : CheckerOps CheckM} {env : Env} {cv : ConstantVal}
+    (h : checkConstantVal ops env cv = .ok ()) :
     cv.type.hasFvar = false ∧
     cv.type.allLevelParamsDefined cv.levelParams = true ∧
     cv.type.constsResolve env = true ∧

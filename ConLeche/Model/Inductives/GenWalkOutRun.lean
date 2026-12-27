@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenWalkBlkRun
 import ConLeche.Model.Inductives.GenWalkSynRun
 import ConLeche.Model.Inductives.TargetCallTie
@@ -45,6 +46,9 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal NestFieldKind PosD P
 
 universe w
 
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
+
 /-- Below `b₀ ≤ b`, the substitution does not see its bound. -/
 theorem substFvars_congr_below' {D : Nat} {s : Nat → Expr} {b₀ b : Nat} (hb : b₀ ≤ b) :
     ∀ (X : Expr), X.fvarsBelow b₀ → Expr.substFvars b D s X = Expr.substFvars b₀ D s X := by
@@ -81,13 +85,13 @@ theorem erasedEqs_mapF {f g : Expr → Expr} :
 docstring). -/
 @[expose] def GenWalkSynOut {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (env₁ : Env) (p : BlockShape) (kinds : List (List (List NestFieldKind))) : Prop :=
   ∀ c, c < out.length → ∀ tc, (genCi R.g R.rd c).member = some tc →
   ∀ j (l : Nat) (r : Nat × Nat × Nat), (genCtorAt R.g R.rd c j).recs[l]? = some r →
   (genCi R.g R.rd (genRecIdx R.rd r.2.1)).member = none →
   ∀ (ts : List PosTree) (nds : List Expr) (cur : Expr),
-    PosD (pureOps .verified) env₁ (rootCtx p env₁)
+    PosD ops env₁ (rootCtx p env₁)
       (.tele [] ((rootCtx p env₁).hiAt 0) (blkCtor p tc j).2 0 (rootCrest p env₁ tc j)
         ((kinds.getD tc []).getD j []) nds cur) ts →
     tc < p.k ∧ r.1 < (blkCtor p tc j).2 ∧ r.1 < nds.length ∧ RNF env₁ (nds.getD r.1 default) ∧
@@ -119,7 +123,7 @@ docstring). -/
         ErasedEqs (leaf'.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc)
           ((w.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc).map
             (Expr.substFvars (p.nP + p.k + r.1) (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) s)) ∧
-        ClassMatches envC p (p.formers.map (·.type)) (genCi R.g R.rd (genRecIdx R.rd r.2.1)) us
+        ClassMatches ops envC p (p.formers.map (·.type)) (genCi R.g R.rd (genRecIdx R.rd r.2.1)) us
           ((w.getAppArgs.take (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc).map
             (nodeRb (rootCtx p env₁) [])))
 
@@ -132,11 +136,11 @@ from the run, at the premises of `genWalkSynS_of`. -/
 theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
-    (hSF : ConLeche.Verify.StoredFacts env₁) (hrun : RootRun env₁ p kinds nfs pos)
+    (hSF : ConLeche.Verify.StoredFacts env₁) (hrun : RootRun ops env₁ p kinds nfs pos)
     (hTres : ∀ ms ∈ p.members, ms.cvT.type.constsResolve env₁ = true)
     (hCres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
       (blkCtor p c j).1.type.constsResolve env₁ = true)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g)
     (hTbl : ∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB p.nP e.ty) :
     GenWalkSynOut R env₁ p kinds := by
@@ -144,14 +148,14 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
   have hwf := hrun.wf
   -- the walk's whnf keeps bvar-closedness, scoping and resolution
   have hx : ConLeche.Verify.EnvExt env₁ env₁ := .refl hSF
-  have hwb : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w →
+  have hwb : ∀ d e w, ops.whnf env₁ d e = .ok w →
       e.looseBVarsBounded 0 = true → w.looseBVarsBounded 0 = true :=
-    fun d e w hw he => ConLeche.whnf_looseBVars hwf hw he
-  have hws : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w → Expr.WScoped d e →
-      Expr.WScoped d w := fun d e w hw he => ConLeche.whnf_WScoped hwf hw he
-  have hwr : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w →
+    fun d e w hw he => ConLeche.whnf_looseBVars hwf (ConLeche.OpsW.pure hw) he
+  have hws : ∀ d e w, ops.whnf env₁ d e = .ok w → Expr.WScoped d e →
+      Expr.WScoped d w := fun d e w hw he => ConLeche.whnf_WScoped hwf (ConLeche.OpsW.pure hw) he
+  have hwr : ∀ d e w, ops.whnf env₁ d e = .ok w →
       e.constsResolve env₁ = true → w.constsResolve env₁ = true :=
-    fun d e w hw he => ((ConLeche.Verify.knot_ext .verified hx false).whnf d he).2 w hw
+    fun d e w hw he => ((ConLeche.Verify.knot_ext .verified hx false).whnf d he).2 w (ConLeche.OpsW.pure hw)
   -- the recursor's class and constructor
   obtain ⟨-, cls₀, cvG₀, rhss₀, M₀', nfs₀, -, hcl₀, -, -, hMs₀, ho₀, -, -, -⟩ := genOut_cls R hc
   obtain ⟨hlenC, hallC⟩ := ConLeche.classesCtors_run R.hctors
@@ -254,7 +258,7 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
   have hdsE : M₀.ds = rootFvs p := by
     rw [hdsM, hparR, List.take_of_length_le (Nat.le_of_eq hlenP)]
   have hpfE : M₀.pfvs = rootFvs p := by rw [hpfM, hparR]
-  have hCM : ConLeche.targetClassMatch (pureOps .verified) envC p (p.formers.map (·.type))
+  have hCM : ConLeche.targetClassMatch ops envC p (p.formers.map (·.type))
       M₀.pfvs M₀.lvls M₀.ds ((rootCtx p env₁).lps.map .param) (rootCtx p env₁).params
       = .ok true := by
     have e1 : (rootCtx p env₁).lps = p.lps := rfl

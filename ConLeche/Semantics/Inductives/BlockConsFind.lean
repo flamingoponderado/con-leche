@@ -126,13 +126,13 @@ theorem consBlockCtors_find?_defnInfo {nP : Nat} {n : Name} {cv : ConstantVal} {
 /-! ## The formers' stage: freshness -/
 
 /-- **The k formers are consed at names fresh before the block.** -/
-theorem checkBlockInds_fresh {mode : CheckMode} {env envI : Env} {p : BlockShape} {isRec : Bool}
+theorem checkBlockInds_fresh {ops : ConLeche.CheckerOps ConLeche.CheckM} {env envI : Env} {p : BlockShape} {isRec : Bool}
     {p₁ : BlockShape}
-    (h : ConLeche.checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁)) :
+    (h : ConLeche.checkBlockInds ops env p isRec = .ok (envI, p₁)) :
     ∀ cv ∈ p.formers, env.find? cv.name = none := by
   obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, -, -, h0, hcvs, -⟩ := ConLeche.checkBlockInds_shape h
   have hone : ∀ {ms : MemberShape} {cv : ConstantVal} {s : Level},
-      ConLeche.checkBlockTele (pureOps mode) env p.nP ms = .ok (cv, s) →
+      ConLeche.checkBlockTele ops env p.nP ms = .ok (cv, s) →
       env.find? cv.name = none := by
     intro ms cv s hh
     obtain ⟨cvT, -, -, heq, hcv, -⟩ := ConLeche.checkBlockTele_shape hh

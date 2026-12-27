@@ -25,7 +25,7 @@ namespace ConLeche
 
 open Expr
 
-variable {mode : CheckMode}
+variable {ops : CheckerOps CheckM}
 
 /-! ## A recorded instantiation moved to a class's openers -/
 

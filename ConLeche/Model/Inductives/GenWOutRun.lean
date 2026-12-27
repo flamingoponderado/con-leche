@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenOpenBlk
 import ConLeche.Model.Inductives.ContKey
 import ConLeche.Verify.EnvBound
@@ -37,6 +39,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps BlockShape T
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. The sort through instantiation -/
 
@@ -71,10 +75,10 @@ theorem piBody_instPisWith_sort {s : Level} :
 core, `keyInst_sort`'s twin at `targetOutsideInst`): where the parameters' values fit the record's
 parameters and an index spine its indices, the record's width at the major's level values is the
 sort `targetOutsideInst` read. -/
-theorem outsideInst_width {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem outsideInst_width {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     {D : LfpDatum V} (hD : D ∈ m.lfpBlocks) {c : Nat} (hc : c < D.k) {us : List Level}
     {ds : List Expr} {nI : Nat} {sI : Level}
-    (hinst : ConLeche.targetOutsideInst (ConLeche.pureOps .verified) (mkFEnv env) (D.member c)
+    (hinst : ConLeche.targetOutsideInst ops (mkFEnv env) (D.member c)
       us ds = .ok (nI, sI))
     (hul : us.length = D.lps.length) (hdl : ds.length = D.nP) (φ : Name → Nat) (σ : Nat → V)
     (hfit : FitsS (D.params (keyLv D φ us)) (keyVals m.M φ ds σ)) {is : List V}
@@ -132,10 +136,10 @@ theorem outsideInst_width {env : Env} (m : EnvModel V env) (hoff : OffBase env m
 telescope at the major's levels, instantiated at the parameters, has the record's index
 telescope at the parameters' values along every fit (the appended towers agree,
 `piTele_univ_fitsS_of_eq`). -/
-theorem outsideInst_ids {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem outsideInst_ids {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     {D : LfpDatum V} (hD : D ∈ m.lfpBlocks) {c : Nat} (hc : c < D.k) {cvC : ConstantVal}
     {capsC : IndCaps} (hfC : env.find? (D.member c) = some (.indInfo cvC capsC)) {tyC : Expr}
-    (hfam : ConLeche.familyTelescope (ConLeche.pureOps .verified) env cvC capsC = .ok tyC)
+    (hfam : ConLeche.familyTelescope ops env cvC capsC = .ok tyC)
     {us : List Level} {ds : List Expr} {ty : Expr}
     (hty : instPisWith ds (tyC.instantiateLevelParams cvC.levelParams us) = some ty)
     (hul : us.length = D.lps.length) (hdl : ds.length = D.nP)
@@ -187,7 +191,7 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : ConLeche.NestSta
 /-- **An outside class's key was typed** (`targetMajorPins`, at the formers' environment): its
 levels number its inductive's. -/
 theorem genRun_out_lvls
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out) {i : Nat}
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out) {i : Nat}
     {M : TargetMajor} (hM : R.g.cls[i]? = some M) (hm : M.member = none) {cv : ConstantVal}
     {caps : IndCaps} (hf : envI.find? M.ind = some (.indInfo cv caps)) :
     M.lvls.length = cv.levelParams.length := by
@@ -213,8 +217,8 @@ theorem genRun_out_lvls
 /-- **An outside class holding an index has the block's result sort as its width**
 (`GenBlockOpen.wOut`, the old `genRun_outW`), at the canonical outside data. -/
 theorem genRun_wOut
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hcov : LfpCover mC []) (DB : LfpDatum V)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModel V envC) (hoff : OpsAt ops envC mC.M) (hcov : LfpCover mC []) (DB : LfpDatum V)
     (hfindI : ∀ n cv caps, envC.find? n = some (.indInfo cv caps) →
       envI.find? n = some (.indInfo cv caps)) :
     ∀ (ψ : Name → Nat) (xs : List V) (c : Nat), c < out.length →
@@ -276,8 +280,8 @@ theorem genRun_wOut
 /-- **The outside classes' records with their counts and index telescopes** (`GenOutLink`, the
 open row `outLink`), at the canonical outside data. -/
 theorem genRun_outLink
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hcov : LfpCover mC []) (DB : LfpDatum V)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModel V envC) (hoff : OpsAt ops envC mC.M) (hcov : LfpCover mC []) (DB : LfpDatum V)
     (hfindI : ∀ n cv caps, envC.find? n = some (.indInfo cv caps) →
       envI.find? n = some (.indInfo cv caps)) :
     GenOutLink mC R.g R.rd out.length DB (genOutDc mC DB R.g R.rd) (genOutMc mC DB R.g R.rd)

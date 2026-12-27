@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.ContAcc
 public import ConLeche.Model.Cover
 public import ConLeche.Model.Inductives.BlockAccSyn
@@ -32,6 +33,8 @@ open ConLeche (Env Expr Name Level ConstantVal ConstantInfo IndCaps CheckM NestC
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## A telescope over a sort (syntax) -/
 
@@ -148,7 +151,7 @@ where that shows its telescope, else its reduct (`whnfTelescope`'s closed telesc
 theorem familyTelescope_sortTele {env : Env} {m : EnvModel V env} {D : LfpDatum V}
     (hD : D ∈ m.lfpBlocks) {c : Nat} (hc : c < D.k) {cv : ConstantVal} {caps : IndCaps}
     (hf : env.find? (D.member c) = some (.indInfo cv caps)) {tyC : Expr}
-    (hfam : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC) :
+    (hfam : ConLeche.familyTelescope ops env cv caps = .ok tyC) :
     SortTele (D.nP + D.nIdx c) tyC := by
   obtain ⟨-, -, hRd, -, -⟩ := m.lfp_ok D hD
   obtain ⟨cv', caps', hf', -, hcount, hshape, -⟩ := hRd c hc

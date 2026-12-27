@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.TargetNodeMono
 public import ConLeche.Model.Inductives.ContFrameRead
 import ConLeche.Model.Inductives.BlockAcc
@@ -45,6 +47,8 @@ open ConLeche (Env Expr Name Level NestCtx NestHole PosTree PosNodeOk PosD pureO
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 variable {env₁ envC : Env} {mC : EnvModel V envC} {ctx : NestCtx} {DB : LfpDatum V} {nP : Nat}
   {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
@@ -212,9 +216,9 @@ section KeyWD
 variable {env : Env} {m : EnvModel V env} {prog : List NestHole} {us : List Level}
   {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatum V}
 
-/-- **A placed key is graded** (the frame's `familyKeyCheck` at its head, a full-grade
-certificate run, `certsF_sound`). -/
-theorem FrameAt.keyArgsWD (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
+/-- **A placed key is graded** (the frame's `familyKeyCheck` at its head, a checked
+spine, `checkSpineAt_sem`). -/
+theorem FrameAt.keyArgsWD (F : FrameAt ops m ctx prog us ds grp D) (hoff : OpsAt ops env m.M)
     (hne : grp ≠ []) {φ : Name → Nat} {σ : Nat → V} (hσ : ∀ x ∈ ds, FvarsOk m.M φ σ x) :
     ∀ x ∈ ds, WellDenoted m.M φ σ ρ₀ x := by
   obtain ⟨mm, hmm, hmh⟩ := F.head
@@ -233,7 +237,7 @@ theorem FrameAt.keyArgsWD (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase e
   have hfrT : Frame (ctx.hiAt prog.length) (tyC.instantiateLevelParams cv.levelParams us) :=
     ⟨ConLeche.Expr.WScoped.of_not_hasFvar hcl, hbcl, fun l hl => by
       rw [hnl] at hl; exact absurd hl List.not_mem_nil⟩
-  exact (Rules.certsF_sound m (rulesInputsS_of m hoff φ) (checkSpineAt_certs hspine) hfrT
+  exact (checkSpineAt_sem (hoff.cl φ) hspine hfrT
     (fun x hx => ⟨(F.key x hx).2.1, (F.key x hx).1, (F.key x hx).2.2⟩) σ
     (fun l hl => by rw [hnl] at hl; exact absurd hl List.not_mem_nil) hσ (hsem σ ρ₀).1.1).1
 
@@ -267,9 +271,9 @@ the whole block in the node's group (`hall`); the key read alike in `m₁` and t
 (`hkp`, its leaves' types alike `hann`); and two facts of the TRUE valuation of the node's
 frame stack: it places the key's leaves (`hgrT`) and its admissible items never hold the point
 above `Prop` (`hptT`). -/
-theorem nodeMonoTyS_of_walk (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁ m₁.M) {b : Nat}
+theorem nodeMonoTyS_of_walk (m₁ : EnvModel V env₁) (hoff₁ : OpsAt ops env₁ m₁.M) {b : Nat}
     (hb : b ≠ 0) (hcov : ContCover m₁ ctx)
-    (hok : PosNodeOk (pureOps .verified) env₁ ctx (ns.getD (b - 1) default))
+    (hok : PosNodeOk ops env₁ ctx (ns.getD (b - 1) default))
     (hD : nlDb mC DB ns b ∈ m₁.lfpBlocks)
     (hhead : ∃ mm, mm < (nlDb mC DB ns b).k ∧
       (nlDb mC DB ns b).member mm = ((ns.getD (b - 1) default).grp.headD default).1)
@@ -315,7 +319,7 @@ theorem nodeMonoTyS_of_walk (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁
   cases hfr with
   | frame hne' hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk =>
   rename_i ctors
-  have F : FrameAt m₁ ctx t.anc t.key.lvls t.key.ds t.grp D :=
+  have F : FrameAt ops m₁ ctx t.anc t.key.lvls t.key.ds t.grp D :=
     ⟨hcov, hD, hhead, hul, hlenP, hkey, hnd, hinst, hgrp, hkty⟩
   have hkp' : keyVals m₁.M ψ t.key.ds = nlKey mC ns ψ b := funext hkp
   -- the flat relation at the stack the node's frame is derived under
@@ -344,13 +348,13 @@ theorem nodeMonoTyS_of_walk (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁
     (fun σ hσ => ⟨fun x hx => FvarsOk.congr_σ (fun l hl => (patchS_lt hl).symm)
       (hkey x hx).2.1 (hσ x hx), fun l hl => patchS_ge hl⟩) ?_
   by_cases hW : w ≠ 0 → D.w (keyLv D ψ t.key.lvls) = w
-  · let K : ContAccKit m₁.M ψ w ctx env₁ :=
+  · let K : ContAccKit ops m₁.M ψ w ctx env₁ :=
       ContAccKit.nested m₁ ψ w ctx (frameStepS_of (frameReadS_of m₁ hoff₁ ψ w ctx))
-    have hJ : CtorsJ m₁ ψ w ctx
+    have hJ : CtorsJ ops m₁ ψ w ctx
         ((ConLeche.grpNews t.key.lvls t.key.ds (ctx.hiAt t.anc.length) t.grp).reverse ++ t.anc)
         (ctx.hiAt t.anc.length + t.grp.length) t.key.lvls t.key.ds (t.grp.map (·.1))
         (ConLeche.grpHoles (ctx.hiAt t.anc.length) t.grp) ctors :=
-      ContAccKit.nested_ctorsJ m₁ ψ w ctx _ ▸ posD_acc K (redSoundS_of m₁ hoff₁ ψ) hwalk
+      ContAccKit.nested_ctorsJ (ops := ops) m₁ ψ w ctx _ ▸ posD_acc (ops := ops) K (redSoundS_of m₁ hoff₁ ψ) hwalk
     have hokK : ContOk m₁ ψ w ctx := ⟨hcov, hw⟩
     -- every group constructor accessible
     have hacc : ∀ g j, g < D.N → j < D.nctors g →

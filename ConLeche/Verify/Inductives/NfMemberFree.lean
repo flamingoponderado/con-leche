@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Verify.InferLeaves
 public import ConLeche.Verify.Inductives.PosDeriv
+public import ConLeche.Verify.Inductives.OpsW
 import ConLeche.Verify.Inductives.UniformOcc
 import ConLeche.Verify.EnvGuards
 public import ConLeche.Kernel.Inductives.BlockTail
@@ -413,6 +414,13 @@ theorem whnf_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env nam
     (he : e.occDeep names = false) : w.occDeep names = false :=
   (whnfPres_occDeep hN).2.1 h he
 
+/-- Part 1 for operations that reduce like the pure checker. -/
+theorem OpsW.occDeep {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {names : List Name}
+    (hN : WhnfNamesFree env names) {d : Nat} {e w : Expr} (h : ops.whnf env d e = .ok w)
+    (he : e.occDeep names = false) : w.occDeep names = false := by
+  have h := OpsW.pure h
+  exact whnf_occDeep hN h he
+
 /-! ## Part 2: the walk's normal form -/
 
 /-- What the walk's judgments say about member constants: a field's
@@ -427,25 +435,25 @@ frame, constructor-list and seed judgments contribute no output. -/
 
 /-- **Every judgment of the positivity derivation keeps member constants
 out of its normal form.** -/
-theorem posD_nfFree {env : Env} {ctx : NestCtx}
+theorem posD_nfFree {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : NestCtx}
     (hN : WhnfNamesFree env ctx.names) {j : PosJ} {ts : List PosTree}
-    (hd : PosD (pureOps mode) env ctx j ts) : j.NfFree ctx.names := by
+    (hd : PosD ops env ctx j ts) : j.NfFree ctx.names := by
   induction hd with
   | const hw _ =>
     intro he
     split
-    · exact whnf_occDeep hN hw he
+    · exact OpsW.occDeep hN hw he
     · exact he
   | pi hw _ _ _ ihb =>
     intro he
-    have hw' := whnf_occDeep hN hw he
+    have hw' := OpsW.occDeep hN hw he
     simp only [Expr.occDeep, Bool.or_eq_false_iff] at hw' ⊢
     refine ⟨hw'.1, Expr.occDeep_abstract1 _ _ 0 (ihb ?_)⟩
     exact Expr.occDeep_instantiate1 (by simpa [Expr.occDeep] using hw'.1) _ 0 hw'.2
-  | hole hw => intro he; exact whnf_occDeep hN hw he
-  | frameHole hw => intro he; exact whnf_occDeep hN hw he
-  | contNew hw => intro he; exact whnf_occDeep hN hw he
-  | contHit hw => intro he; exact whnf_occDeep hN hw he
+  | hole hw => intro he; exact OpsW.occDeep hN hw he
+  | frameHole hw => intro he; exact OpsW.occDeep hN hw he
+  | contNew hw => intro he; exact OpsW.occDeep hN hw he
+  | contHit hw => intro he; exact OpsW.occDeep hN hw he
   | frame => trivial
   | ctorsNil => trivial
   | ctorsCons => trivial
@@ -475,10 +483,10 @@ theorem closeTelescope_occDeep {names : List Name} :
 
 /-- **Part 2: a member constructor's walked normal form names no member
 constant** (annotations included), when its crest names none. -/
-theorem memberCtorD_occDeep {env : Env} {ctx : NestCtx} {nF : Nat} {crest : Expr}
+theorem memberCtorD_occDeep {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : NestCtx} {nF : Nat} {crest : Expr}
     {ks : List NestFieldKind} {tyN : Expr} {ts : List PosTree}
     (hN : WhnfNamesFree env ctx.names)
-    (hd : MemberCtorD (pureOps mode) env ctx nF crest ks tyN ts)
+    (hd : MemberCtorD ops env ctx nF crest ks tyN ts)
     (hcrest : crest.occDeep ctx.names = false) :
     tyN.occDeep ctx.names = false := by
   obtain ⟨nds, cur, ht, rfl, -⟩ := hd
@@ -486,10 +494,10 @@ theorem memberCtorD_occDeep {env : Env} {ctx : NestCtx} {nF : Nat} {crest : Expr
   exact closeTelescope_occDeep nds _ hnds hcur
 
 /-- Part 2, at the positivity walk's own occurrence test. -/
-theorem memberCtorD_nestOcc_zero {env : Env} {ctx : NestCtx} {nF : Nat} {crest : Expr}
+theorem memberCtorD_nestOcc_zero {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : NestCtx} {nF : Nat} {crest : Expr}
     {ks : List NestFieldKind} {tyN : Expr} {ts : List PosTree}
     (hN : WhnfNamesFree env ctx.names)
-    (hd : MemberCtorD (pureOps mode) env ctx nF crest ks tyN ts)
+    (hd : MemberCtorD ops env ctx nF crest ks tyN ts)
     (hcrest : crest.occDeep ctx.names = false) :
     tyN.nestOcc ctx.names 0 0 = false :=
   Expr.nestOcc_zero_of_occDeep _ (memberCtorD_occDeep hN hd hcrest)

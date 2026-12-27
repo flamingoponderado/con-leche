@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenRunRowsMF
 public import ConLeche.Model.Inductives.GenLevelRow
 import ConLeche.Model.Inductives.GenRuleWire
@@ -36,6 +37,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
@@ -61,7 +64,7 @@ class the plain firing's comparands are the recursor's parameters substituted (t
 parameters among the recursors', `GenLpsSub`), at an outside class the major's levels at the
 recursor's use (`auxRuleFire`; the levels name only the recursor's parameters, `NestedRead`). -/
 theorem genRun_lvAt
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -167,7 +170,7 @@ theorem fitsS_evalTele_drop {M : Name → List Nat → V} {φ : Name → Nat} {�
 datum's constructor count, the datum's constructor name, stored at the datum's parameter and
 field counts, the datum recorded and the component a member. -/
 theorem genRun_ctor_cls
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
@@ -219,7 +222,7 @@ theorem genRun_ctor_cls
 /-- The rule's constructor at a run: the class's `j`-th generator constructor, with its index
 `j` the stored rule's (the classes' constructor names distinct). -/
 theorem genRun_rule_ctor
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hnames : GenCtorNames R.g) {c : Nat} {t : ConstantVal × TargetMajor × List Expr}
     (ht : out[c]? = some t) {rl : RecRule}
     (hrl : rl ∈ generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2) {j : Nat}
@@ -257,7 +260,7 @@ the class's levels (`genRun_lvAt`), its parameters fit the class's parameter tel
 block install's parameter back-fit `LfpCtorParsBack`) and its fields the class's field telescope
 at the carrier (`ctor_reads_carrier` at those parameters). -/
 theorem genRun_ctorFit
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -381,7 +384,7 @@ fit the constructor's parameter telescope (the fired one through its class fit, 
 `const_ty`), so `FitsS.eq_of_cond_getD`; at a `.plain` firing the class's parameters are the
 prefix's leading values, at a `.nested` one the pins read at the prefix (`eval_abstractPrefix`). -/
 theorem genRun_params_eq
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -554,7 +557,7 @@ the major's decoding (`carrier_case`, `mkInj`), at width `0` the parameters' equ
 the fired one by the spine, the class's by `LfpCtorReads`'s forward clause) — then the
 declared telescope (`GenDeclTele`). -/
 theorem genRun_fields
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)

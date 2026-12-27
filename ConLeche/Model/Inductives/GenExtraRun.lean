@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenRuleWdRun
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.Deep
@@ -20,14 +22,14 @@ public section
 * `genRun_pinDs` — the `pinDs` row: every parameter expression of a recursor's class is graded
   at every fitting prefix.  The stored recursor type is inferred at the constructors'
   environment (`classConstOk`); opened to its major domain (erasure-equal to
-  `I lvls (ds ++ ifs)`), the domain is inferred at its depth (`infer_openPis_dom`), hence every
-  argument of it (`infer_mkAppN_arg`); a parameter expression names only the block's parameters,
+  `I lvls (ds ++ ifs)`), every argument of the domain is inferred
+  at its depth (`TyLane.major`); a parameter expression names only the block's parameters,
   whose openers the prefix fit places (`FitsS_openTele_mem`) and the stored type's grading
-  grades (`wdOpen_dom_at`); the inference claim (`checkSound`) grades it, erasure carries the
+  grades (`wdOpen_dom_at`); the inference's row grades it, erasure carries the
   grading to `d`, and the recursors' model agrees with the constructors' on it
   (`WD_congr_M_rnf`).
 
-The kit: `erasedEq_mkAppN_args`, `infer_mkAppN_arg`, `frame_mkAppN_arg`, `leaves_mkAppN_arg`.
+The kit: `erasedEq_mkAppN_args`, `frame_mkAppN_arg`, `leaves_mkAppN_arg`.
 -/
 
 namespace ConLeche.Model
@@ -39,6 +41,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ClassGen Cla
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. The kit -/
 
@@ -57,21 +61,6 @@ theorem erasedEq_mkAppN_args :
       cases i with
       | zero => exact hg.2
       | succ i => exact hargs i (by simpa using hi)
-
-/-- **An inferred application spine infers every argument.** -/
-theorem infer_mkAppN_arg {env : Env} {d : Nat} :
-    ∀ (as : List Expr) {f t : Expr},
-      ConLeche.inferTypeCore .verified false env d (Expr.mkAppN f as) = .ok t →
-      ∀ i, i < as.length → ∃ ta,
-        ConLeche.inferTypeCore .verified false env d (as.getD i default) = .ok ta
-  | [], _, _, _, i, hi => absurd hi (Nat.not_lt_zero _)
-  | a :: as, f, t, h, i, hi => by
-    cases i with
-    | zero =>
-      obtain ⟨tfa, hfa⟩ := ConLeche.inferTypeCore_mkAppN_fn_inv as (f := .app f a) h
-      obtain ⟨-, -, -, -, -, -, ta, hta, -⟩ := ConLeche.inferTypeCore_app_inv' hfa
-      exact ⟨ta, hta⟩
-    | succ i => exact infer_mkAppN_arg as (f := .app f a) h i (by simpa using hi)
 
 /-- **A framed application spine frames its head and every argument.** -/
 theorem frame_mkAppN_arg {d : Nat} :
@@ -113,8 +102,8 @@ set_option maxHeartbeats 1600000 in
 /-- **`GenRuleIn.pinDs` at a run**: every parameter expression of the recursor's class is
 graded in the recursors' model at every fitting prefix (the stored type's inference). -/
 theorem genRun_pinDs
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModel V envC) (hoff : OpsAt ops envC mC.M) (hg : ClassGenScoped R.g)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
     {hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split}
@@ -131,7 +120,7 @@ theorem genRun_pinDs
       recKExpected pp t.2.1 = isK ∧ generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 = rules := by
     injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
   rw [hidx]
-  obtain ⟨-, -, -, hTf, hlpd, hres, S, -, hinf, -⟩ := ConLeche.classConstOk_inv hok0
+  obtain ⟨-, -, -, hTf, hlpd, hres, -⟩ := ConLeche.classConstOk_inv hok0
   have hrP : pp.rulePrefixAt c = R.g.pre.length := (R.prefix_eq hg hc).1
   have hag : AgreeOn envC mC.M (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out)
       DB Dc mc cvc hC) hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
@@ -153,7 +142,7 @@ theorem genRun_pinDs
   have hTb : t.1.type.looseBVarsBounded 0 = true := by
     rw [hTeq]; exact ConLeche.closeTelescope_bounded _ 0 _ hnds hbody
   have hTScB : ScB 0 t.1.type := ⟨Expr.WScoped.of_not_hasFvar hTf, hTb⟩
-  obtain ⟨xsO, restO, hopT, -, hdomT⟩ := open_of_erasedEq_closeTelescope
+  obtain ⟨xsO, restO, hopT, hrestO, hdomT⟩ := open_of_erasedEq_closeTelescope
     (R.g.pre ++ ifs.map R.g.binder ++ [maj]) 0 _ t.1.type hnds hbody
     (by rw [hTeq]; exact Expr.ErasedEq.rfl _)
   obtain ⟨hxsOl, hxsO, -⟩ := ScB.openPis hopT hTScB
@@ -162,8 +151,13 @@ theorem genRun_pinDs
   have hkn : R.g.pre.length + ifs.length < (R.g.pre ++ ifs.map R.g.binder ++ [maj]).length := by
     simp
   have hkO : R.g.pre.length + ifs.length < xsO.length := by rw [hxsOl]; exact hkn
-  obtain ⟨t1, -, hinf1, -⟩ := infer_openPis_dom _ hopT hinf (R.g.pre.length + ifs.length) hkn
-  rw [Nat.zero_add] at hinf1
+  have hrestF : ∀ A B, restO ≠ .forallE A B := by
+    intro A B h
+    rw [h, Expr.mkAppN_append_one] at hrestO
+    simp only [Expr.ErasedEq] at hrestO
+  have hinf1 := (hrP ▸ R.lane c t ht).major
+    (k := R.g.pre.length + ifs.length) (by
+      rw [← hopT]; congr 1; simp; omega) hrestF
   have hdomk : Expr.ErasedEq (xsO.getD (R.g.pre.length + ifs.length) default).fvarTypeD maj := by
     refine hdomT (R.g.pre.length + ifs.length) _ _ (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkO]; rfl) ?_
     simp
@@ -196,7 +190,8 @@ theorem genRun_pinDs
     rcases openPis_dom_leaf hopT hkO hlf with h | ⟨j, hj, rfl⟩
     · rw [hTleaves] at h; exact nomatch h
     · exact ⟨j, hj, by rw [Nat.zero_add]⟩
-  rw [hdomE] at hinf1 hFdom hleafO
+  replace hinf1 := hinf1 _ _ hdomE
+  rw [hdomE] at hFdom hleafO
   -- the point of view of a use
   intro us hus zs hzl hzfit d hd
   have hdS : ScB R.g.nP d := hg.ds _ d hd
@@ -208,16 +203,13 @@ theorem genRun_pinDs
     rwa [List.getD_eq_getElem?_getD (l := (R.g.cls.getD (R.rd.recCls.getD c 0) default).ds ++ ifs),
       List.getElem?_append_left hi, List.getElem?_eq_getElem hi, Option.getD_some, hdi] at this
   have hiA' : i < args'.length := by rw [hargl]; exact hiA
-  obtain ⟨ta, hta⟩ := infer_mkAppN_arg args' hinf1 i hiA'
+  obtain ⟨ta, hta⟩ := hinf1 i hiA'
   have hFa := (frame_mkAppN_arg args' hFdom).2 i hiA'
   have hLa := (leaves_mkAppN_arg args' (f := H')).2 i hiA'
   have hfbA : Expr.fvarsBelow R.g.nP (args'.getD i default) :=
     fvarsBelow_of_erasedEq hargi hdS.1.fvarsBelow
   -- the level assignment of the use, the claims there
   generalize hψ : Level.assign t.1.levelParams (lv φ us) = ψ
-  have hI : InferClaim envC mC.M ψ := (checkSound mC hoff ψ).2.2.2.1
-  obtain ⟨hW, hD⟩ : WhnfClaim envC mC.M ψ ∧ DefEqClaim envC mC.M ψ :=
-    ⟨(checkSound mC hoff ψ).2.1, (checkSound mC hoff ψ).2.2.1⟩
   -- the prefix fit at the constructors' model
   have hzl' : zs.length = R.g.pre.length := by rw [hzl, hrP]
   have hok' : CloseOk ConLeche.closeTelescope 0 (R.g.pre ++ (ifs.map R.g.binder ++ [maj]))
@@ -232,7 +224,7 @@ theorem genRun_pinDs
     rw [openTele_congr_M_rnf hag ρ₀ _ σ₀ 0 hpreR]
     exact h
   -- the prefix's grading
-  have hWT : WellDenotedTy mC.M ψ σ₀ ρ₀ t.1.type := classConstOk_wdTy mC.wf hW hD hI hok0
+  have hWT : WellDenotedTy mC.M ψ σ₀ ρ₀ t.1.type := classConstOk_wdTy (hoff.cl ψ) hok0
   rw [hTeq] at hWT
   have hWO := wdOpen_of_WDTy_closeTelescope ρ₀ _ _ σ₀ 0 hok hWT
   rw [List.append_assoc, wdOpen_append] at hWO
@@ -262,7 +254,7 @@ theorem genRun_pinDs
       exact ⟨(WD_congr_σ hag' ρ₀ hsj.1.fvarsBelow).mp h.1,
         by rw [← eval_congr_σ hag' ρ₀ hsj.1.fvarsBelow]; exact h.2⟩
   -- the claim, then erasure, then the recursors' model
-  have hwd := (hI hta hFa (setFs σ₀ 0 zs) hσok).1
+  have hwd := (((hoff.cl ψ).infer hta hFa).2.2 (setFs σ₀ 0 zs) hσok).1
   rw [WD_erasedEq _ hargi] at hwd
   have hRd : RNF envC d := by
     have hR : RNF envC t.1.type := RNF.of_constsResolve hres

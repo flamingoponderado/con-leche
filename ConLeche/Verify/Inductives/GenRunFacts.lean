@@ -16,27 +16,27 @@ a nested firing it is the major's level count (`GenRecRun.rule_fire_lvls`).
 
 namespace ConLeche
 
-variable {mode : CheckMode} {fe₁ : FEnv} {env₁ envC : Env} {p : BlockShape} {nb : Bool}
+variable {ops : CheckerOps CheckM} {fe₁ : FEnv} {env₁ envC : Env} {p : BlockShape} {nb : Bool}
   {pos : NestState} {block : List ConstantInfo}
   {out : List (ConstantVal × TargetMajor × List Expr)}
 
 /-- The generator's classes are the run's classes. -/
-theorem GenRecRun.g_cls (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out) :
+theorem GenRecRun.g_cls (R : GenRecRun ops fe₁ env₁ (mkFEnv envC) p nb pos block out) :
     R.g.cls = R.Ms := rfl
 
 /-- The generator's constructors are the run's. -/
-theorem GenRecRun.g_ctors (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out) :
+theorem GenRecRun.g_ctors (R : GenRecRun ops fe₁ env₁ (mkFEnv envC) p nb pos block out) :
     R.g.ctors = R.ctors := rfl
 
 /-- **Class `cls`'s constructors, one run each**: below the run's classes, the generator's
 constructor list of the class has the major's length and its `j`-th entry is the major's `j`-th,
 read by `classCtorOf`. -/
-theorem GenRecRun.ctors_at (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out)
+theorem GenRecRun.ctors_at (R : GenRecRun ops fe₁ env₁ (mkFEnv envC) p nb pos block out)
     {cls : Nat} {M : TargetMajor} (hM : R.Ms[cls]? = some M) :
     (R.g.ctors.getD cls []).length = M.ctors.length ∧
     ∀ (j : Nat) (ctor : ConstantVal × Nat), M.ctors[j]? = some ctor →
       ∃ x, (R.g.ctors.getD cls [])[j]? = some x ∧
-        Nonempty (ClassCtorRun mode envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) := by
+        Nonempty (ClassCtorRun ops envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) := by
   obtain ⟨-, hall⟩ := classesCtors_run R.hctors
   obtain ⟨xs, hxs, hrun⟩ := hall cls M hM
   rw [Nat.zero_add] at hrun
@@ -46,7 +46,7 @@ theorem GenRecRun.ctors_at (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb p
   exact classCtorsOf_run hrun
 
 /-- **The generator's constructor count of a class is its major's.** -/
-theorem GenRecRun.ctors_length (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out)
+theorem GenRecRun.ctors_length (R : GenRecRun ops fe₁ env₁ (mkFEnv envC) p nb pos block out)
     (cls : Nat) : (R.g.ctors.getD cls []).length = (R.g.cls.getD cls default).ctors.length := by
   obtain ⟨hlen, -⟩ := classesCtors_run R.hctors
   by_cases hc : cls < R.Ms.length
@@ -62,10 +62,10 @@ theorem GenRecRun.ctors_length (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p 
     rw [h1, h2]; rfl
 
 /-- **The generator's `j`-th constructor of a class is the major's `j`-th**, with its run. -/
-theorem GenRecRun.ctor_at (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out)
+theorem GenRecRun.ctor_at (R : GenRecRun ops fe₁ env₁ (mkFEnv envC) p nb pos block out)
     {cls j : Nat} {x : ClassCtor} (hx : (R.g.ctors.getD cls [])[j]? = some x) :
     ∃ ctor, (R.g.cls.getD cls default).ctors[j]? = some ctor ∧ x.cv = ctor.1 ∧ x.nF = ctor.2 ∧
-      Nonempty (ClassCtorRun mode envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) := by
+      Nonempty (ClassCtorRun ops envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) := by
   obtain ⟨hlen, -⟩ := classesCtors_run R.hctors
   have hc : cls < R.Ms.length := by
     refine Nat.lt_of_not_le fun hc => ?_
@@ -85,7 +85,7 @@ theorem GenRecRun.ctor_at (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb po
   · rw [CR.hx]
 
 /-- **The generator's constructor names of a class are its major's.** -/
-theorem GenRecRun.ctor_names (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out)
+theorem GenRecRun.ctor_names (R : GenRecRun ops fe₁ env₁ (mkFEnv envC) p nb pos block out)
     (cls : Nat) :
     (R.g.ctors.getD cls []).map (·.cv.name) = (R.g.cls.getD cls default).ctors.map (·.1.name) := by
   refine List.ext_getElem? fun j => ?_
@@ -101,7 +101,7 @@ theorem GenRecRun.ctor_names (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb
     rw [this]; rfl
 
 /-- **The constructors' names of a class are distinct** where its major's are. -/
-theorem GenRecRun.ctor_names_nodup (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out)
+theorem GenRecRun.ctor_names_nodup (R : GenRecRun ops fe₁ env₁ (mkFEnv envC) p nb pos block out)
     {cls : Nat} (h : ((R.g.cls.getD cls default).ctors.map (·.1.name)).Nodup) :
     ((R.g.ctors.getD cls []).map (·.cv.name)).Nodup := by
   rw [R.ctor_names]; exact h
@@ -142,7 +142,7 @@ theorem recFireLevelCount_generated {rP : Nat} {M : TargetMajor} {rhss : List Ex
 constructor of class `cls` is the major's `j`-th, its declared type the major's constructor at
 the class's levels (`targetCtorAt`) instantiated at the class's parameters, its name the
 major constructor's, its field count the major's. -/
-theorem GenRecRun.ctor_decl (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out)
+theorem GenRecRun.ctor_decl (R : GenRecRun ops fe₁ env₁ (mkFEnv envC) p nb pos block out)
     {cls j : Nat} {x : ClassCtor} (hx : (R.g.ctors.getD cls [])[j]? = some x) :
     ∃ ctor, (R.g.cls.getD cls default).ctors[j]? = some ctor ∧ x.cv = ctor.1 ∧ x.nF = ctor.2 ∧
       instPisWith (R.g.cls.getD cls default).ds

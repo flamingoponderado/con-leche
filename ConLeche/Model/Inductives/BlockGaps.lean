@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.BlockCtors
 import ConLeche.Verify.Inductives.UniformOcc
 import ConLeche.Verify.InferLeaves
@@ -34,6 +36,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape MemberSha
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## The constructors' parameters at the final model -/
 
@@ -46,7 +50,7 @@ variable {env env₁ : Env} {p₀ p : BlockShape} {isRec : Bool}
 omit [SetTheory V] in
 /-- **A constructor's parameter domains name no member** (the positivity stage's uniformity
 check, official's `check_uniform_ind_occs`). -/
-theorem ctorParDoms_memberFree (hrun : RootRun env₁ p kinds nfs pos) {c j : Nat} (hc : c < p.k)
+theorem ctorParDoms_memberFree (hrun : RootRun ops env₁ p kinds nfs pos) {c j : Nat} (hc : c < p.k)
     (hj : j < (blkMem p c).ctors.length) :
     ∃ lo hi, (blkCtor p c j).1.type.piDomsOcc p.memberNames lo hi p.nP = false := by
   obtain ⟨_, fvsP, _, _, _, -, -, -, hU, -⟩ := ConLeche.checkBlockPositivity_inv hrun.run
@@ -58,13 +62,13 @@ theorem ctorParDoms_memberFree (hrun : RootRun env₁ p kinds nfs pos) {c j : Na
 /-- **A constructor's parameter telescope fits exactly where the block's does, at every model
 agreeing with the pre-block model** (`ofStored_lfpOk`'s `hpars` at the final model, and its
 converse; see the module docstring). -/
-theorem ctorPars_iff_at (m : EnvModel V env) (hoff : OffBase env m.M)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+theorem ctorPars_iff_at (m : EnvModel V env) (hoff : OpsAt ops env m.M)
+    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OpsAt ops env₁ m₁.M)
     (isorts : List (List Level))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    (hrun : RootRun env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    (hInd : ConLeche.checkBlockInds ops env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt ops env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun ops env₁ env₁ p p.members sortsss)
+    (hrun : RootRun ops env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
     {M : Name → List Nat → V} (hM : AgreeOn env m.M M)
     {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) (ψ : Name → Nat)
     (ps : List V) :
@@ -83,13 +87,13 @@ theorem ctorPars_iff_at (m : EnvModel V env) (hoff : OffBase env m.M)
 
 /-- **A uniform block's stored constructors at the final model** (`ofStored_lfpOk`'s `hctor`
 for the run's datum, `ctorStored_of_run` with its `hpars` from `ctorPars_iff_at`). -/
-theorem ctorStored_at (m : EnvModel V env) (hoff : OffBase env m.M)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+theorem ctorStored_at (m : EnvModel V env) (hoff : OpsAt ops env m.M)
+    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OpsAt ops env₁ m₁.M)
     (isorts : List (List Level))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    (hrun : RootRun env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    (hInd : ConLeche.checkBlockInds ops env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt ops env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun ops env₁ env₁ p p.members sortsss)
+    (hrun : RootRun ops env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
     {envS : Env} {M : Name → List Nat → V} (hM : AgreeOn env m.M M)
     (hfind : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
       envS.find? (blkCtor p c j).1.name =
@@ -135,17 +139,16 @@ normal form framed with the input's leaves. -/
 omit [SetTheory V] in
 /-- The walk's whnf keeps the frame and adds no leaf. -/
 theorem frame_whnf (hwf : ConLeche.EnvWF env) {dep : Nat} {e w : Expr}
-    (hw : (pureOps .verified).whnf env dep e = .ok w) (hfr : Frame dep e) :
+    (hw : ops.whnf env dep e = .ok w) (hfr : Frame dep e) :
     Frame dep w ∧ LeavesSub w e := by
-  have hw' : ConLeche.whnf .verified false env dep e = .ok w := hw
-  have hsub := ConLeche.whnf_fvarLeaves hwf hw'
-  exact ⟨⟨ConLeche.whnf_WScoped hwf hw' hfr.1, ConLeche.whnf_looseBVars hwf hw' hfr.2.1,
+  have hsub := ConLeche.whnf_fvarLeaves hwf (ConLeche.OpsW.pure hw)
+  exact ⟨⟨ConLeche.whnf_WScoped hwf (ConLeche.OpsW.pure hw) hfr.1, ConLeche.whnf_looseBVars hwf (ConLeche.OpsW.pure hw) hfr.2.1,
     fun l hl => hfr.2.2 l (hsub l hl)⟩, hsub⟩
 
 omit [SetTheory V] in
 /-- **The walk keeps its frame** (see `PosFrameJ`), by induction on the derivation. -/
 theorem posD_frame (hwf : ConLeche.EnvWF env) :
-    ∀ {J : PosJ} {ts : List PosTree}, PosD (pureOps .verified) env ctx J ts → PosFrameJ J := by
+    ∀ {J : PosJ} {ts : List PosTree}, PosD ops env ctx J ts → PosFrameJ J := by
   intro J ts h
   induction h with
   | @const prog dep kb e w hw hocc =>
@@ -240,9 +243,9 @@ variable {env₁ : Env} {p : BlockShape} {kinds : List (List (List NestFieldKind
 /-- **The root walk's outputs, at the run** (`RootOut`, the constructors' lane's premise): the
 walk's syntax by `posD_frame`, its reading by `rootWalk_outTele`, at accessibility kits `K` of
 the root context covering the nested fields (`hcov`, as `rootWalk_outTele` asks). -/
-theorem rootOutS_of_run (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁ m₁.M)
-    (hrun : RootRun env₁ p kinds nfs pos)
-    (K : ∀ ψ : Name → Nat, ContAccKit m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
+theorem rootOutS_of_run (m₁ : EnvModel V env₁) (hoff₁ : OpsAt ops env₁ m₁.M)
+    (hrun : RootRun ops env₁ p kinds nfs pos)
+    (K : ∀ ψ : Name → Nat, ContAccKit ops m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
     (hcov : ∀ (ψ : Name → Nat) (c : Nat), c < p.k → ∀ j, j < (blkMem p c).ctors.length →
       (∃ k ∈ (kinds.getD c []).getD j [], k.flat = false) → (K ψ).ok) :
     RootOut m₁ p kinds nfs := by

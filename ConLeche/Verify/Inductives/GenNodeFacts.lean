@@ -28,15 +28,15 @@ public section
 
 namespace ConLeche
 
-variable {mode : CheckMode} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape} {nb : Bool}
+variable {ops : CheckerOps CheckM} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape} {nb : Bool}
   {pos : NestState} {block : List ConstantInfo}
   {out : List (ConstantVal × TargetMajor × List Expr)}
 
 /-- **Every class of the generator is a checked major** with its table entries. -/
-theorem GenRecRun.cls_run (R : GenRecRun mode fe₁ env₁ fe p nb pos block out) {i : Nat}
+theorem GenRecRun.cls_run (R : GenRecRun ops fe₁ env₁ fe p nb pos block out) {i : Nat}
     {M : TargetMajor} (hM : R.g.cls[i]? = some M) :
     ∃ M₀ key nfs, M = { M₀ with nfs := nfs } ∧
-      Nonempty (ClassMajorRun mode fe p R.ctx.params key M₀) := by
+      Nonempty (ClassMajorRun ops fe p R.ctx.params key M₀) := by
   have hM' : R.Ms[i]? = some M := hM
   obtain ⟨hlen, hall⟩ := classesNfs_run R.hMs
   have hi : i < R.Ms₀.length := by
@@ -54,14 +54,14 @@ theorem GenRecRun.cls_run (R : GenRecRun mode fe₁ env₁ fe p nb pos block out
   exact ⟨M₀, key, nfs, rfl, hR⟩
 
 /-- **The walk's canonical parameters number the block's.** -/
-theorem GenRecRun.ctx_params_length (R : GenRecRun mode fe₁ env₁ fe p nb pos block out) :
+theorem GenRecRun.ctx_params_length (R : GenRecRun ops fe₁ env₁ fe p nb pos block out) :
     R.ctx.params.length = p.nP ∧ R.ctx.nP = p.nP := by
   obtain ⟨cvTa0, fvsP, rest, -, hop, hctx, -⟩ := blockNestCtx_inv R.hctx
   rw [hctx]
   exact ⟨ConLeche.Verify.openPisAtFvars_length _ hop, rfl⟩
 
 /-- **A class's parameter count is its parameters'** (`hnpc`). -/
-theorem GenRecRun.cls_nPc (R : GenRecRun mode fe₁ env₁ fe p nb pos block out) (cls : Nat) :
+theorem GenRecRun.cls_nPc (R : GenRecRun ops fe₁ env₁ fe p nb pos block out) (cls : Nat) :
     (R.g.cls.getD cls default).nPc = (R.g.cls.getD cls default).ds.length := by
   rw [List.getD_eq_getElem?_getD]
   cases hM : R.g.cls[cls]? with
@@ -80,7 +80,7 @@ theorem GenRecRun.cls_nPc (R : GenRecRun mode fe₁ env₁ fe p nb pos block out
       | outside => simp at hm
 
 /-- **The canonical parameters are scoped** below the block's parameter count. -/
-theorem GenRecRun.ctx_params_scb (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
+theorem GenRecRun.ctx_params_scb (R : GenRecRun ops fe₁ env₁ fe p nb pos block out)
     (hg : ClassGenScoped R.g) : ∀ x ∈ R.ctx.params, ScB R.ctx.nP x := by
   intro x hx
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx

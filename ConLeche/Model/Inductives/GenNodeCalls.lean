@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenCallData
 import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Verify.Inductives.GenK53Rename
@@ -24,6 +25,9 @@ open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal IndCaps Ch
   NestFieldKind closeTelescope targetPiDomsWith targetMajorNfs
   openPisAtFvars GenRecRun ClassCtor ClassCtorRun ClassMajorRun mkFEnv)
 
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
+
 theorem erasedEqs_refl' : ∀ (l : List Expr), ConLeche.ErasedEqs l l
   | [] => trivial
   | a :: as => ⟨ConLeche.Expr.ErasedEq.rfl a, erasedEqs_refl' as⟩
@@ -34,7 +38,7 @@ strips to `teleR` and a leaf headed by the class `Mt`'s inductive, and the
 node telescope `T`'s field `i` is, up to annotations, that telescope over
 the container at the node leaf's levels `us'` and parameters `Pw` (matching
 `Mt`) and the datum leaf's index arguments. -/
-@[expose] def GenK53At (envC : Env) (p : BlockShape) (formerTys : List Expr)
+@[expose] def GenK53At (ops : ConLeche.CheckerOps ConLeche.CheckM) (envC : Env) (p : BlockShape) (formerTys : List Expr)
     (Mt : TargetMajor) (fvsR : List Expr) (T0 : Expr) (i tele : Nat) (T : Expr) : Prop :=
   ∃ (ws : List Expr) (teleR : List Expr) (leafR : Expr) (I : Name)
     (us us' : List Level) (Pw : List Expr) (fR : Expr),
@@ -45,7 +49,7 @@ the container at the node leaf's levels `us'` and parameters `Pw` (matching
     fR.eraseFVarTys = (Expr.mkPisOf teleR
       (Expr.mkAppN (.const I us') (Pw ++ leafR.getAppArgs.drop Mt.nPc))).eraseFVarTys ∧
     (Expr.mkAppN (.const I us') Pw).nestOcc p.memberNames 0 0 = true ∧
-    ConLeche.targetClassMatch (pureOps .verified) envC p formerTys Mt.pfvs Mt.lvls Mt.ds us' Pw
+    ConLeche.targetClassMatch ops envC p formerTys Mt.pfvs Mt.lvls Mt.ds us' Pw
       = .ok true ∧
     (∀ x ∈ Pw, x.looseBVarsBounded 0 = true)
 
@@ -57,22 +61,22 @@ theorem genK53_entry {envI envC : Env} {pp : BlockShape}
     {nested : Bool} {posR : ConLeche.NestState}
     {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nested posR block out) (hg : ConLeche.ClassGenScoped R.g)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nested posR block out) (hg : ConLeche.ClassGenScoped R.g)
     (hTbl : ∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB pp.nP e.ty)
     {cls : Nat} {M₀ : TargetMajor} {nfs : List NestCtorNf} {ctor : ConstantVal × Nat}
     {x : ClassCtor} {j : Nat}
-    (Rc : ClassCtorRun .verified envC pp (pp.formers.map (·.type)) R.rd R.Ms cls ctor x)
+    (Rc : ClassCtorRun ops envC pp (pp.formers.map (·.type)) R.rd R.Ms cls ctor x)
     (hMs : R.Ms[cls]? = some { M₀ with nfs := nfs })
-    (hnfs : targetMajorNfs (pureOps .verified) envC pp (pp.formers.map (·.type))
+    (hnfs : targetMajorNfs ops envC pp (pp.formers.map (·.type))
       M₀.pfvs M₀.lvls M₀.ds M₀.ctors R.st.ctorNfs.toList = .ok nfs)
     (hctor : M₀.ctors[j]? = some ctor) (hxj : (R.ctors.getD cls [])[j]? = some x)
     {i tt tele : Nat} (hk : x.kinds.getD i .ordinary = .recursive tt tele)
     {fvsR : List Expr} {oR : Expr}
     (hopR : openPisAtFvars x.nF x.tyD R.pre.length = some (fvsR, oR))
     {e : NestCtorNf} (he : e ∈ R.st.ctorNfs.toList) (hcn : e.ctor = ctor.1.name)
-    (hCM : ConLeche.targetClassMatch (pureOps .verified) envC pp
+    (hCM : ConLeche.targetClassMatch ops envC pp
       (pp.formers.map (·.type)) M₀.pfvs M₀.lvls M₀.ds e.lvls e.ds = .ok true) :
-    GenK53At envC pp (pp.formers.map (·.type)) (R.Ms.getD tt default) fvsR x.tyN i
+    GenK53At ops envC pp (pp.formers.map (·.type)) (R.Ms.getD tt default) fvsR x.tyN i
       tele e.ty := by
   have hcM : M₀.ctors.any (·.1.name == e.ctor) = true := by
     rw [hcn]; exact List.any_eq_true.mpr ⟨ctor, List.mem_of_getElem? hctor, by simp⟩

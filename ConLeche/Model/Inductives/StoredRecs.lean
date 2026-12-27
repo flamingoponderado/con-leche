@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenRec
 import ConLeche.Model.Install
 import ConLeche.Model.BasisCons
@@ -46,6 +48,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule σ₀ ρ₀)
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## The laws across fresh recursors -/
 
@@ -273,9 +277,9 @@ theorem teleEq_evalTele_le {σ : Nat → V} :
 the base off its names, so the claims hold): at every level assignment the stored type is a graded
 type, its first `n` binders agree with the generated type's along the fits, its body after them
 reads as the generated one's there, and so the two types have one value. -/
-theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
+theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OpsAt ops envG m.M)
     {rec : Name} {lps : List Name} {n : Nat} {S G : Expr}
-    (hck : ConLeche.recTyCheck (ConLeche.pureOps .verified) (ConLeche.mkFEnv envG) rec lps n
+    (hck : ConLeche.recTyCheck ops (ConLeche.mkFEnv envG) rec lps n
       S G = .ok ())
     (hGb : G.looseBVarsBounded 0 = true) (hGw : ∀ φ : Name → Nat, WellDenotedTy m.M φ σ₀ ρ₀ G)
     (φ : Name → Nat) :
@@ -284,23 +288,24 @@ theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M
       (∀ zs : List V, FitsS (evalTele m.M φ σ₀ n ρ₀ S) zs →
         eval m.M φ σ₀ (pushList zs ρ₀) (piBody n S) = eval m.M φ σ₀ (pushList zs ρ₀) (piBody n G)) ∧
       eval m.M φ σ₀ ρ₀ S = eval m.M φ σ₀ ρ₀ G := by
-  have hcl := harvestClaims m hoff φ
+  have hcl := hoff.cl φ
   obtain ⟨hSb, hSf, hGf, -, -, ⟨st, u, hinf, hens⟩, sfvs, srest, gfvs, grest, hopS, hopG, hdoms,
     hres⟩ := ConLeche.recTyCheck_inv hck
-  change ConLeche.inferTypeCore .verified false envG 0 S = .ok st at hinf
-  change ConLeche.ensureSortCore .verified false envG 0 st = .ok u at hens
-  change ConLeche.isDefEqCore .verified false envG n srest grest = .ok true at hres
+  change ops.inferType envG 0 S = .ok st at hinf
+  change ops.ensureSort envG 0 st = .ok u at hens
+  change ops.isDefEq envG n srest grest = .ok true at hres
   have hfS := frame0_of_closed hSf hSb
   have hfG := frame0_of_closed hGf hGb
-  obtain ⟨hwS, hmS⟩ := sortRowAtF hcl m.wf hinf hens hfS σ₀
+  obtain ⟨hwS, hmS⟩ := sortRowAtF hcl hinf hens hfS σ₀
     (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf))
   have hWS : WellDenotedTy m.M φ σ₀ ρ₀ S := ⟨hwS, IsTy_of_mem_univ hmS⟩
   have hsS := stripPis_of_openPisAtFvars n hopS
   have hsG := stripPis_of_openPisAtFvars n hopG
   have hpin : ∀ i, i < n → ∃ a b, sfvs[i]? = some a ∧ gfvs[i]? = some b ∧
-      ConLeche.isDefEqCore .verified false envG i a.fvarTypeD b.fvarTypeD = .ok true :=
-    fun i hi => ConLeche.recDomsAt_inv hdoms i (Nat.zero_le _) (by omega)
-  have hiff := fitsS_evalTele_iff_of_defeq hcl hSf hSb hsS hwS hGf hGb hsG (hGw φ).1 hopS hopG hpin
+      Rules.DefEqSem m.M φ i a.fvarTypeD b.fvarTypeD := fun i hi => by
+    obtain ⟨a, b, ha, hb, hd⟩ := ConLeche.recDomsAt_inv hdoms i (Nat.zero_le _) (by omega)
+    exact ⟨a, b, ha, hb, hcl.defeq hd⟩
+  have hiff := fitsS_evalTele_iff_of_defeq hSf hSb hsS hwS hGf hGb hsG (hGw φ).1 hopS hopG hpin
   -- the domains agree along the fits
   have hdom : ∀ k, k < n → ∀ zs : List V, zs.length = k →
       FitsS (evalTele m.M φ σ₀ k ρ₀ S) zs →
@@ -314,7 +319,7 @@ theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M
     obtain rfl := Option.some.inj ha
     obtain rfl := Option.some.inj hb
     rw [← hevD, ← hevD0]
-    exact hcl.defeq hd hfD hfD0 _ hσD hσD0 hwD.1 hwD0.1 hwD.2.ne_pt hwD0.2.ne_pt
+    exact hd hfD hfD0 _ hσD hσD0 hwD.1 hwD0.1 hwD.2.ne_pt hwD0.2.ne_pt
   have hTE := teleEq_of_doms n ρ₀ S G hsS hsG hdom
   -- the bodies agree along the fits
   have hbody : ∀ zs : List V, FitsS (evalTele m.M φ σ₀ n ρ₀ S) zs →
@@ -340,27 +345,27 @@ theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M
 /-- **A stored right-hand side, in the model** (`ruleAgree` at an environment): graded, and
 of the generated one's value (both inferred, their types definitionally equal, so both members of
 one type, and definitionally equal). -/
-theorem storedRhs_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
+theorem storedRhs_sem {envG : Env} (m : EnvModel V envG) (hoff : OpsAt ops envG m.M)
     {rec ctor : Name} {lps : List Name} {s g : Expr}
-    (hck : ConLeche.ruleAgree (ConLeche.pureOps .verified) (ConLeche.mkFEnv envG) rec ctor lps
+    (hck : ConLeche.ruleAgree ops (ConLeche.mkFEnv envG) rec ctor lps
       s g = .ok ()) (hgb : g.looseBVarsBounded 0 = true) (φ : Name → Nat) :
     WellDenoted m.M φ σ₀ ρ₀ s ∧ eval m.M φ σ₀ ρ₀ s = eval m.M φ σ₀ ρ₀ g := by
-  have hcl := harvestClaims m hoff φ
+  have hcl := hoff.cl φ
   obtain ⟨hsb, hsf, hgf, -, -, ts, tg, hts, htg, hdT, hdS⟩ := ConLeche.ruleAgree_inv hck
-  change ConLeche.inferTypeCore .verified false envG 0 s = .ok ts at hts
-  change ConLeche.inferTypeCore .verified false envG 0 g = .ok tg at htg
-  change ConLeche.isDefEqCore .verified false envG 0 ts tg = .ok true at hdT
-  change ConLeche.isDefEqCore .verified false envG 0 s g = .ok true at hdS
+  change ops.inferType envG 0 s = .ok ts at hts
+  change ops.inferType envG 0 g = .ok tg at htg
+  change ops.isDefEq envG 0 ts tg = .ok true at hdT
+  change ops.isDefEq envG 0 s g = .ok true at hdS
   have hfs := frame0_of_closed hsf hsb
   have hfg := frame0_of_closed hgf hgb
   have hσs : FvarsOk m.M φ σ₀ s := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hsf)
   have hσg : FvarsOk m.M φ σ₀ g := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hgf)
-  obtain ⟨hws, hwts, hms⟩ := hcl.infer hts hfs σ₀ hσs
-  obtain ⟨hwg, hwtg, hmg⟩ := hcl.infer htg hfg σ₀ hσg
-  obtain ⟨hfts, hlts⟩ := infer_closed m.wf hts hsf hsb
-  obtain ⟨hftg, hltg⟩ := infer_closed m.wf htg hgf hgb
+  obtain ⟨hfts, hsts, hrs⟩ := hcl.infer hts hfs
+  obtain ⟨hftg, hstg, hrg⟩ := hcl.infer htg hfg
+  obtain ⟨hws, hwts, hms⟩ := hrs σ₀ hσs
+  obtain ⟨hwg, hwtg, hmg⟩ := hrg σ₀ hσg
   have hT : eval m.M φ σ₀ ρ₀ ts = eval m.M φ σ₀ ρ₀ tg :=
-    hcl.defeq hdT hfts hftg σ₀ (fvarsOk_of_nil hlts) (fvarsOk_of_nil hltg) hwts.1 hwtg.1
+    hcl.defeq hdT hfts hftg σ₀ (hσs.of_subset hsts) (hσg.of_subset hstg) hwts.1 hwtg.1
       hwts.2.ne_pt hwtg.2.ne_pt
   refine ⟨hws, IsTy.eq_of_ne_pt hwtg.2 (hT ▸ hms) hmg fun h1 h2 => ?_⟩
   exact hcl.defeq hdS hfs hfg σ₀ hσs hσg hws hwg h1 h2
@@ -764,9 +769,11 @@ of the generated recursors' environment, valued as the base off its names, agree
 constructors' model and keeping its records, the stage's obligation at the environment holding
 the stream's recursors.  The stream's types and rules were compared at the rule-less generated
 recursors, read at the same valuation (`bareRecs_model`). -/
-theorem storedRecs_staged {envC : Env} {q : BlockShape}
+theorem storedRecs_staged {env₀ : Env} {M₀ : Name → List Nat → V}
+    [hOS : OpsSoundAt V ops env₀ M₀] {envC : Env} {q : BlockShape}
     {out : List (ConstantVal × TargetMajor × List Expr)} (mC : EnvModel V envC)
     (mG : EnvModel V (ConLeche.consBlockRecsT q 0 out envC))
+    (hag₀ : AgreeOn env₀ M₀ mG.M)
     (hoffG : OffBase (ConLeche.consBlockRecsT q 0 out envC) mG.M)
     (hagG : AgreeOn envC mC.M mG.M)
     (hlen : out.length = q.recs.length) (hfr : ∀ g ∈ out, envC.find? g.1.name = none)
@@ -774,7 +781,7 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
     (hnres : ∀ g ∈ out, ConLeche.reservedRecName g.1.name = false)
     (hresB : ∀ g ∈ out, ConLeche.reservedBasisNames.contains g.1.name = false)
     (hwfB : ConLeche.EnvWF (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC))
-    (hS : ConLeche.streamRecsCheck (m := ConLeche.CheckM) (ConLeche.pureOps .verified)
+    (hS : ConLeche.streamRecsCheck (m := ConLeche.CheckM) ops
       (ConLeche.mkFEnv (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC)) q.recs (q.ruleOut out) = .ok ())
     (hwfS : ConLeche.EnvWF (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)) :
     BlockRecStaged envC (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)
@@ -800,6 +807,7 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
   -- the comparison environment's model: the generated install's, at the rule-less recursors
   obtain ⟨mB, hMB, hoffB⟩ := bareRecs_model mC mG hoffG hagG hfr hnd hnres hresB hwfB
   rw [← hMB] at hoffB
+  replace hoffB := opsAt (ops := ops) mB (hMB ▸ hag₀) hoffB
   have hfindB : ∀ (j : Nat) (g : ConstantVal × TargetMajor × List Expr), out[j]? = some g →
       (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC).find? g.1.name = some (bareEntryAt q j g) := by
     intro j g hg
@@ -811,10 +819,10 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
   have hpos : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
       q.recs[j]? = some rc → out[j]? = some g →
       q.majorIdxAt j = rc.mI ∧ q.rulePrefixAt j = rc.rP ∧
-      (rc.cvR.type = g.1.type ∨ ConLeche.recTyCheck (ConLeche.pureOps .verified)
+      (rc.cvR.type = g.1.type ∨ ConLeche.recTyCheck ops
         (ConLeche.mkFEnv (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC)) g.1.name g.1.levelParams
         (rc.mI + 1) rc.cvR.type g.1.type = .ok ()) ∧
-      (rc.rules ≠ [] → ConLeche.streamRulesCheck (ConLeche.pureOps .verified)
+      (rc.rules ≠ [] → ConLeche.streamRulesCheck ops
         (ConLeche.mkFEnv (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC)) g.1.name g.1.levelParams rc.rP
         rc.rules g.2.2 = .ok ()) := by
     intro j rc g hr hg

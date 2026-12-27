@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenWalkProg
 public import ConLeche.Model.Inductives.ContFrameRead
 public import ConLeche.Model.Inductives.TargetCallTie
@@ -37,6 +39,8 @@ open ConLeche (Env Expr Name Level ConstantVal ConstantInfo CheckM NestCtx NestH
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## Syntax -/
 
@@ -185,7 +189,7 @@ datum's fields there opens the crest, and each field set is the crest's opened d
 frame holding the earlier fields. -/
 theorem FrameAt.crestOpen {env : Env} {m : EnvModel V env} {ctx : NestCtx}
     {prog : List NestHole} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
-    {D : LfpDatum V} (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
+    {D : LfpDatum V} (F : FrameAt ops m ctx prog us ds grp D) (hoff : OpsAt ops env m.M)
     (φ : Name → Nat) {g j : Nat} (hg : g < D.k) (hj : j < D.nctors g) {cv : ConstantVal}
     {nF : Nat} {iT : Name}
     (hfc : env.find? (D.ctorName g j) = some (.ctorInfo cv D.nP nF iT)) {crest ty : Expr}
@@ -193,8 +197,8 @@ theorem FrameAt.crestOpen {env : Env} {m : EnvModel V env} {ctx : NestCtx}
     (hbcl : (cv.type.instantiateLevelParams cv.levelParams us).looseBVarsBounded 0 = true)
     (hcr : ConLeche.nestCrest (grp.map (·.1)) us ds (ConLeche.grpHoles (ctx.hiAt prog.length) grp)
       (cv.type.instantiateLevelParams cv.levelParams us) = some crest)
-    (hty : (pureOps .verified).inferType env (ctx.hiAt prog.length + grp.length) crest = .ok ty)
-    (hsort : (pureOps .verified).ensureSort env (ctx.hiAt prog.length + grp.length) ty = .ok u)
+    (hty : ops.inferType env (ctx.hiAt prog.length + grp.length) crest = .ok ty)
+    (hsort : ops.ensureSort env (ctx.hiAt prog.length + grp.length) ty = .ok u)
     {σ₀ Y : Nat → V} (hgr : ∀ x ∈ ds, FvarsOk m.M φ σ₀ x ∧ WellDenoted m.M φ σ₀ ρ₀ x)
     (hfit : FitsS (D.params (keyLv D φ us)) (keyVals m.M φ ds σ₀))
     (hY : InTupleSpace (D.w (keyLv D φ us)) D.N

@@ -1,6 +1,8 @@
 module
 
 import ConLeche.Model.Inductives.GenRecStageRun
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenOutFit1
 import ConLeche.Model.Inductives.GenWidthRun
 import ConLeche.Model.Inductives.GenPropCaseRun
@@ -31,6 +33,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
@@ -41,11 +45,11 @@ theorem lfpResIdxS_blocks {env : Env} (m : EnvModel V env) :
 
 /-- **Every new rule's rows at the run** (`GenOpenRows.rules`). -/
 theorem genRun_rules
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
-    (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
+    (hoff : OpsAt ops envC mC.M) (hg : ClassGenScoped R.g)
     (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
     (hlic : GenLicIn R mC DB Dc mc cvc) (hwf : ConLeche.EnvWF (consBlockRecsT pp 0 out envC))
     (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c))

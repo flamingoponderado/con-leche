@@ -1,6 +1,7 @@
 module
 
 import ConLeche.Model.Inductives.GenRuleWire
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenRuleRowsRun
 public import ConLeche.Model.Inductives.GenLic
 import ConLeche.Model.Inductives.GenDeclRun
@@ -35,6 +36,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ClassGen Cla
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- Two application spines over a constant head and one other head, of one length, have equal
 arguments. -/
@@ -58,7 +61,7 @@ set_option maxHeartbeats 3200000 in
 -- the run at one rule unfolded, the class's constructor read at its clause, then the index pin
 /-- **`GenRuleIn.propCase` at a run.** -/
 theorem genRun_propCase
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (hg : ClassGenScoped R.g) (hnames : GenCtorNames R.g)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}

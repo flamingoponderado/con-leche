@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Verify.Inductives.PosDeriv
 public import ConLeche.Model.Inductives.NestPosOut
 import ConLeche.Verify.Inductives.PosNodes
@@ -27,21 +28,23 @@ namespace ConLeche.Model
 open ConLeche (Env Expr Name NestCtx NestHole PosD PosJ NestFieldKind PosTree closeTelescope
   pureOps openPisAtFvars)
 
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
+
 /-- **A derived field's output**: bvar-closed (for a bvar-closed input),
 hole-free at an ordinary kind, and — at no frames — never `inProgress`
 (a frame's hole needs a frame). -/
 theorem posD_field_out {env : Env} (henv : ConLeche.EnvWF env) {ctx : NestCtx} :
-    ∀ {J : PosJ} {ts : List PosTree}, PosD (pureOps .verified) env ctx J ts → match J with
+    ∀ {J : PosJ} {ts : List PosTree}, PosD ops env ctx J ts → match J with
       | .field prog dep _ e k nf => e.looseBVarsBounded 0 = true → ctx.hiAt prog.length ≤ dep →
           nf.looseBVarsBounded 0 = true ∧
           (k = .ordinary → nf.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) ∧
           (prog = [] → k ≠ .inProgress)
       | _ => True := by
   intro J ts h
-  have hwb : ∀ {dep : Nat} {e w : Expr}, (pureOps .verified).whnf env dep e = .ok w →
+  have hwb : ∀ {dep : Nat} {e w : Expr}, ops.whnf env dep e = .ok w →
       e.looseBVarsBounded 0 = true → w.looseBVarsBounded 0 = true :=
-    fun hw hcl => ConLeche.whnf_looseBVars henv (show ConLeche.whnf .verified false env _ _ = _
-        from hw) hcl
+    fun hw hcl => ConLeche.whnf_looseBVars henv (ConLeche.OpsW.pure hw) hcl
   induction h with
   | @const prog dep kb e w hw hocc =>
     intro hcl _
@@ -103,7 +106,7 @@ kind is `inProgress`. -/
 theorem memberCtorD_open {env : Env} (henv : ConLeche.EnvWF env) {ctx : NestCtx}
     {nF : Nat} {crest tyN cur : Expr} {ks : List NestFieldKind} {nds : List Expr}
     {ts : List PosTree} (hcl : crest.looseBVarsBounded 0 = true)
-    (htele : PosD (pureOps .verified) env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
+    (htele : PosD ops env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
     (htyN : tyN = closeTelescope nds (ctx.hiAt 0) cur) :
     ∃ (xs : List Expr) (rest : Expr),
       openPisAtFvars nF tyN (ctx.hiAt 0) = some (xs, rest) ∧ ks.length = nF ∧

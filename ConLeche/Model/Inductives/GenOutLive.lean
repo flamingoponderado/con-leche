@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenOpenRun
 import ConLeche.Model.Inductives.GenExtraRun
 import ConLeche.Model.Inductives.GenIndRun
@@ -52,140 +54,14 @@ open ConLeche.Verify (Res EnvExt KR res_forall res_instantiate1 res_open res_abs
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. Resolution at the formers' environment (model-free) -/
 
 section Res
 
 omit [SetTheory V]
-
-/-- An instantiation's constants, annotations forgotten, include the body's. -/
-theorem RNF.of_instantiate1 {env : Env} (v : Expr) :
-    ∀ (e : Expr) (k : Nat), RNF env (e.instantiate1 v k) → RNF env e := by
-  intro e
-  induction e with
-  | bvar i => intro _ _; rfl
-  | fvar j T => intro _ _; exact RNF.fvar j T
-  | app f a ihf iha =>
-    intro k h
-    simp only [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at ihf iha h ⊢
-    exact ⟨ihf k h.1, iha k h.2⟩
-  | lam t b iht ihb =>
-    intro k h
-    simp only [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at iht ihb h ⊢
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | forallE t b iht ihb =>
-    intro k h
-    simp only [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at iht ihb h ⊢
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | letE t v' b iht ihv ihb =>
-    intro k h
-    simp only [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at iht ihv ihb h ⊢
-    exact ⟨⟨iht k h.1.1, ihv k h.1.2⟩, ihb (k + 1) h.2⟩
-  | proj s j e ih =>
-    intro k h
-    simp only [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at ih h ⊢
-    exact ⟨h.1, ih k h.2⟩
-  | _ => intro k h; exact h
-
-/-- **An inferred term's constants resolve**, annotations forgotten (at the full grade). -/
-theorem Infer.rnf {env : Env} :
-    ∀ {g : ConLeche.Rules.Grade} {d : Nat} {e t : Expr}, ConLeche.Rules.Infer env g d e t →
-      g = .full → RNF env e
-  | _, _, _, _, .sort, _ => rfl
-  | _, _, _, _, .fvar _, _ => RNF.fvar _ _
-  | _, _, _, _, .const hf _, _ => by
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, hf, Option.isSome_some]
-  | _, _, _, _, .natLit h, _ => by
-    simpa [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, ConLeche.natLitStored] using h
-  | _, _, _, _, .strLit h _, _ => by
-    simp_all [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve]
-  | _, _, _, _, .byteLit h _, _ => by
-    simpa [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve] using h
-  | _, _, _, _, .forallE h1 _ h3 _, hg => by
-    have h1' := Infer.rnf h1 hg
-    have h3' := RNF.of_instantiate1 _ _ 0 (Infer.rnf h3 hg)
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
-      at h1' h3' ⊢
-    exact ⟨h1', h3'⟩
-  | _, _, _, _, .lam h1 _ h3, hg => by
-    have h1' := Infer.rnf (h1 hg) rfl
-    have h3' := RNF.of_instantiate1 _ _ 0 (Infer.rnf h3 hg)
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
-      at h1' h3' ⊢
-    exact ⟨h1', h3'⟩
-  | _, _, _, _, .letE h1 _ h3 _ h5, hg => by
-    have h1' := Infer.rnf (h1 hg) rfl
-    have h3' := Infer.rnf (h3 hg) rfl
-    have h5' := RNF.of_instantiate1 _ _ 0 (Infer.rnf h5 hg)
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
-      at h1' h3' h5' ⊢
-    exact ⟨⟨h1', h3'⟩, h5'⟩
-  | _, _, _, _, .app h1 _ h3 _, hg => by
-    have h1' := Infer.rnf h1 hg
-    have h3' := Infer.rnf (h3 hg) rfl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
-      at h1' h3' ⊢
-    exact ⟨h1', h3'⟩
-  | _, _, _, _, .proj (sn := sn) h1 _ _ hp _ _ _, hg => by
-    have h1' := Infer.rnf h1 hg
-    have hs : (env.find? sn).isSome = true := by
-      unfold Env.findProj? Env.findTable? at hp
-      split at hp
-      · rename_i tbl htb
-        split at htb
-        · assumption
-        · exact nomatch htb
-      · exact nomatch hp
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
-      at h1' ⊢
-    exact ⟨hs, h1'⟩
-
-/-- **Resolution from resolution off the annotations and at the leaves.** -/
-theorem res_of_rnf {env : Env} :
-    ∀ {e : Expr}, RNF env e → (∀ l ∈ e.fvarLeaves, Res env l.2) → Res env e := by
-  intro e
-  induction e with
-  | fvar i T ih =>
-    intro _ hl
-    simp only [Res, Expr.constsResolve]
-    exact hl (i, T) (by simp [Expr.fvarLeaves])
-  | app f a ihf iha =>
-    intro h hl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨ihf h.1 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl']),
-      iha h.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩
-  | lam t b iht ihb =>
-    intro h hl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨iht h.1 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl']),
-      ihb h.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩
-  | forallE t b iht ihb =>
-    intro h hl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨iht h.1 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl']),
-      ihb h.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩
-  | letE t v b iht ihv ihb =>
-    intro h hl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨⟨iht h.1.1 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl']),
-      ihv h.1.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩,
-      ihb h.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩
-  | proj s j e ih =>
-    intro h hl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨h.1, ih h.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩
-  | _ => intro h _; exact h
 
 /-- The variables an opening introduces resolve. -/
 theorem res_openPisAtFvars_fvs {env : Env} :
@@ -214,7 +90,7 @@ theorem res_openPisAtFvars_fvs {env : Env} :
 `knot_ext` at the reflexive extension). -/
 theorem res_whnfTelescope {env : Env} (hx : EnvExt env env) :
     ∀ (n i : Nat) {e : Expr} {bs : List Expr} {s : Level}, Res env e →
-      ConLeche.whnfTelescope (pureOps .verified) env i n e = .ok (bs, s) →
+      ConLeche.whnfTelescope ops env i n e = .ok (bs, s) →
       Res env (ConLeche.closeTelescope bs i (.sort s))
   | 0, i, e, bs, s, he, h => by
     unfold ConLeche.whnfTelescope at h
@@ -232,7 +108,7 @@ theorem res_whnfTelescope {env : Env} (hx : EnvExt env env) :
     split at h
     · simp at h
     rename_i w hw
-    have hres : Res env w := ((ConLeche.Verify.knot_ext .verified hx false).whnf i he).2 w hw
+    have hres : Res env w := ((ConLeche.Verify.knot_ext .verified hx false).whnf i he).2 w (ConLeche.OpsW.pure hw)
     split at h
     · rename_i dom body
       obtain ⟨hd, hb⟩ := res_forall.mp hres
@@ -250,7 +126,7 @@ theorem res_whnfTelescope {env : Env} (hx : EnvExt env env) :
 /-- **A family telescope resolves** where the family's stored type does. -/
 theorem familyTelescope_res {env : Env} (hx : EnvExt env env) {cv : ConstantVal}
     {caps : IndCaps} {ty : Expr} (hr : Res env cv.type)
-    (h : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok ty) : Res env ty := by
+    (h : ConLeche.familyTelescope ops env cv caps = .ok ty) : Res env ty := by
   rcases ConLeche.familyTelescope_cases h with ⟨-, rfl⟩ | ⟨-, cvR, hred, rfl⟩
   · exact hr
   · unfold ConLeche.reducedFormer at hred
@@ -262,54 +138,6 @@ theorem familyTelescope_res {env : Env} (hx : EnvExt env env) {cv : ConstantVal}
     simp only [pure, Except.pure, Except.ok.injEq] at hred
     subst hred
     exact res_whnfTelescope hx _ 0 hr hq
-
-/-- **A spine check moves to an extension** on subjects resolving before it (the knot at an
-extension, `knot_ext`). -/
-theorem checkSpineAt_ext {env₁ env₂ : Env} (hx : EnvExt env₁ env₂) (d : Nat) :
-    ∀ (ds : List Expr) {T : Expr}, Res env₁ T → (∀ a ∈ ds, Res env₁ a) →
-      ConLeche.checkSpineAt (pureOps .verified) env₂ d T ds
-        = ConLeche.checkSpineAt (pureOps .verified) env₁ d T ds
-  | [], _, _, _ => rfl
-  | a :: as, T, hT, hds => by
-    have ha := hds a List.mem_cons_self
-    unfold ConLeche.checkSpineAt
-    cases T with
-    | forallE ty body =>
-      obtain ⟨hty, hb⟩ := res_forall.mp hT
-      obtain ⟨hinf, hP⟩ := (ConLeche.Verify.knot_ext .verified hx false).infer d ha
-      have hinf' : (pureOps .verified).inferType env₂ d a
-          = (pureOps .verified).inferType env₁ d a := hinf
-      simp only
-      rw [hinf']
-      cases hi : (pureOps .verified).inferType env₁ d a with
-      | error e => rfl
-      | ok ta =>
-        have hta : Res env₁ ta := hP ta hi
-        obtain ⟨hdq, -⟩ := (ConLeche.Verify.knot_ext .verified hx false).defeq d hta hty
-        have hdq' : (pureOps .verified).isDefEq env₂ d ta ty
-            = (pureOps .verified).isDefEq env₁ d ta ty := hdq
-        simp only [bind, Except.bind]
-        rw [hdq']
-        cases (pureOps .verified).isDefEq env₁ d ta ty with
-        | error e => rfl
-        | ok b =>
-          cases b with
-          | true =>
-            simp only [↓reduceIte]
-            exact checkSpineAt_ext hx d as (res_instantiate1 ha body 0 hb)
-              fun x hx' => hds x (List.mem_cons_of_mem _ hx')
-          | false => rfl
-    | _ => rfl
-
-/-- A certificate run infers each of its arguments. -/
-theorem CertsF.infer {env : Env} :
-    ∀ {d : Nat} {T : Expr} {args : List Expr}, ConLeche.Rules.CertsF env d T args →
-      ∀ a ∈ args, ∃ ta, ConLeche.Rules.Infer env .full d a ta
-  | _, _, _, .nil => fun _ h => nomatch h
-  | _, _, _, .cert hta _ hrest => fun a ha => by
-    rcases List.mem_cons.mp ha with rfl | ha
-    · exact ⟨_, hta⟩
-    · exact CertsF.infer hrest a ha
 
 end Res
 
@@ -324,10 +152,10 @@ omit [SetTheory V] in
 /-- **An outside class's key was typed against its family** at the formers' environment, at the
 block's parameters (`targetMajorPins_key`). -/
 theorem genRun_out_key
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     {c : Nat} (hc : c < out.length) (hm : (genCi R.g R.rd c).member = none) :
     R.Ms[genClsOf R.rd c]? = some (genCi R.g R.rd c) ∧
-    ConLeche.familyKeyCheck (pureOps .verified) envI envI.find? pp.nP (genCi R.g R.rd c).ind
+    ConLeche.familyKeyCheck ops envI envI.find? pp.nP (genCi R.g R.rd c).ind
       (genCi R.g R.rd c).lvls (genCi R.g R.rd c).ds = .ok () := by
   have hlt : genClsOf R.rd c < R.Ms.length :=
     genRun_cls_lt R (by simpa [ConLeche.tgtRs] using hc)
@@ -353,8 +181,8 @@ theorem genRun_out_key
 /-- **The prefix's domains are graded at every fit of the prefix** (the stored recursor type's
 grading, `classConstOk_wdTy`, opened: `genRun_pinDs`'s step). -/
 theorem genRun_preWD
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ConLeche.ClassGenScoped R.g)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModel V envC) (hoff : OpsAt ops envC mC.M) (hg : ConLeche.ClassGenScoped R.g)
     {c : Nat} (hc : c < out.length) (ψ : Name → Nat) {xs : List V}
     (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs) {j : Nat} (hj : j < R.g.pre.length) :
     Sem.WellDenotedTy mC.M ψ (setFs σ₀ 0 xs) ρ₀ (R.g.pre.getD j default) := by
@@ -373,8 +201,7 @@ theorem genRun_preWD
   have hok' := closeOk_classGenRecTy hg hmaj hmot0
   obtain ⟨-, hpreS⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
   have hWT : Sem.WellDenotedTy mC.M ψ σ₀ ρ₀ gty :=
-    classConstOk_wdTy mC.wf (checkSound mC hoff ψ).2.1 (checkSound mC hoff ψ).2.2.1
-      (checkSound mC hoff ψ).2.2.2.1 hok
+    classConstOk_wdTy (hoff.cl ψ) hok
   rw [hTeq] at hWT
   have hWO := wdOpen_of_WDTy_closeTelescope ρ₀ _ _ σ₀ 0 hok' hWT
   rw [List.append_assoc, wdOpen_append] at hWO

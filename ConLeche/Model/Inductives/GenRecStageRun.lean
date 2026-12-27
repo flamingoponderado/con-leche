@@ -6,6 +6,7 @@ import ConLeche.Model.Inductives.GenExtraRowsTU
 import ConLeche.Model.Inductives.GenRunRows
 import ConLeche.Model.Inductives.GenRuleWire
 import ConLeche.Model.Inductives.GenRunRowsMF
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenLic
 import ConLeche.Model.Inductives.GenClassNodes
 import ConLeche.Model.Inductives.GenRuleCallRun
@@ -55,6 +56,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. The fit with the class live -/
 
@@ -158,7 +161,7 @@ structure GenRuleIn (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
 eliminator a `Prop` class holding an index is the block's own, `genLic_member`). -/
 theorem genPropFields_run {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
@@ -190,7 +193,7 @@ block install's or its coverage's): the block's datum against its member classes
 class's constructors, the result indices, the large-elimination inputs, the class data's
 ownership, the `Prop` fields' criterion, the post-recursor environment's well-formedness. -/
 structure GenBlockRecords
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) : Prop where
   /-- the block's datum and its member classes (block install) -/
@@ -217,7 +220,7 @@ the block step proves: the constructors' model off the basis, the generator's sc
 transport and the block install's records): the outside classes' records, the majors' names, the
 class induction, the declared types' resolution and every new rule's rows. -/
 structure GenOpenRows
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal)
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) : Prop where
@@ -246,13 +249,14 @@ open rows (`GenOpenRows`), and what the block step proves: the constructors' mod
 basis, the generator's scoping, the cons transport of the laws but the fired ι contract, and the
 block install's records. -/
 structure GenStageInputs
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal)
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) : Prop
     extends GenOpenRows R mC DB Dc mc cvc hC where
-  /-- the constructors' model is off the basis (the install's `normalize`) -/
-  hoff : OffBase envC mC.M
+  /-- the constructors' model is off the basis (the install's `normalize`), the operations'
+  answers at its environment their rows there -/
+  hoff : OpsAt ops envC mC.M
   /-- the generator's inputs are scoped (`genScoped_of_run` at the block install) -/
   hg : ClassGenScoped R.g
   /-- the laws but the fired ι contract cross the recursors' cons (L6's install kit) -/
@@ -268,7 +272,7 @@ structure GenStageInputs
 
 /-- **THE GENERATED RECURSORS' STAGE FROM THE RUN, on values**. -/
 theorem genRecStage_run
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)

@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenRecRules
 public import ConLeche.Model.Inductives.GenRecPins
 public import ConLeche.Model.Inductives.GenRecExtra
@@ -52,6 +53,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. Constants resolving, annotations forgotten -/
 
@@ -205,7 +208,7 @@ omit [SetTheory V] in
 /-- **`GenPinLps` at an outside class**: the pins read off the stored type name only the
 recursor's level parameters (`GenRecRun.nestedRead`). -/
 theorem genPinLps_of
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     {c : Nat} {t : ConstantVal × TargetMajor × List Expr} (ht : out[c]? = some t)
     (hm : t.2.1.member = none) : GenPinLps t.1 (pp.rulePrefixAt c) t.2.1 := by
   obtain ⟨-, -, hpins, -⟩ := R.nestedRead ht hm
@@ -215,7 +218,7 @@ theorem genPinLps_of
 /-- **The pins' grading at a new rule, the pin rows asked at outside classes only** (at a
 member class no rule fires `.nested`). -/
 theorem genRulePins_of' {M' : Name → List Nat → V}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hg : ClassGenScoped R.g) (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat}
     {isK : Bool} {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
@@ -445,7 +448,7 @@ omit [SetTheory V] in
 /-- **The shared prefix resolves in the constructors' environment**: it is the binders of every
 stored generated type (`classConstOk`). -/
 theorem genRun_pre_rnf
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     {c : Nat} (hc : c < out.length) : ∀ b ∈ R.g.pre, RNF envC b := by
   obtain ⟨rc, cls, gty, rhss, -, -, -, -, hgty, -, -, hok, -⟩ := R.out_at hc
   obtain ⟨-, -, -, -, -, hres, -⟩ := ConLeche.classConstOk_inv hok
@@ -461,7 +464,7 @@ theorem genRun_pre_rnf
 omit [SetTheory V] in
 /-- **Every constructor of recursor `c`'s class has its `ih` pieces resolving** at a run. -/
 theorem genRun_ihdRNF
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hg : ClassGenScoped R.g) (hnd : GenCtorNames R.g) {c : Nat} (hc : c < out.length)
     (j : Nat) : GenIhdRNF envC R.g R.rd c j := by
   obtain ⟨rc, cls, gty, rhss, -, hcls, -, -, -, -, -, -, hrules⟩ := R.out_at hc
@@ -487,7 +490,7 @@ theorem genRun_ihdRNF
 /-- **`GenRuleIhd` at a run** (F8's row): the `ih` data reads alike at the recursors' model
 and the constructors'. -/
 theorem genRuleIhdS_of {Mc : Name → List Nat → V}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hg : ClassGenScoped R.g) (hnd : GenCtorNames R.g) {K : Nat} {nT : Nat → Nat}
     {Gm : (Name → Nat) → GenFam V Mc K nT} {hS : ∀ ψ, (Gm ψ).Split}
     (φ : Name → Nat) {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} {c : Nat}

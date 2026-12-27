@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenNodeListRun
 public import ConLeche.Model.Inductives.TargetNodeOwn
 public import ConLeche.Verify.Inductives.PosKeyLeaves
@@ -43,7 +44,7 @@ universe w
 /-- **Every member constructor's walk, its forest listed** (the old `MemberForests`): at the
 walk's context, every member constructor has a derivation (`MemberCtorD`) at its recorded normal
 form and field kinds, whose forest is among the listed nodes. -/
-@[expose] def GenMemberForests (env₁ : Env) (p : BlockShape)
+@[expose] def GenMemberForests (ops : ConLeche.CheckerOps ConLeche.CheckM) (env₁ : Env) (p : BlockShape)
     (kinds : List (List (List NestFieldKind))) (nfs : List (List Expr)) (ctx : NestCtx)
     (ns : List PosTree) : Prop :=
   ∃ holes, ConLeche.nestHoles ctx = some holes ∧
@@ -51,11 +52,13 @@ form and field kinds, whose forest is among the listed nodes. -/
       ∀ (j : Nat) (ctor : ConstantVal × Nat), cs[j]? = some ctor → ∃ crest ks ts,
         ConLeche.nestCrest ctx.names (p.lps.map .param) ctx.params holes ctor.1.type
           = some crest ∧
-        ConLeche.MemberCtorD (pureOps .verified) env₁ ctx ctor.2 crest ks
+        ConLeche.MemberCtorD ops env₁ ctx ctor.2 crest ks
           ((nfs.getD m []).getD j default) ts ∧
         (kinds.getD m []).getD j [] = ks ∧ ∀ u ∈ PosTree.forest ts, u ∈ ns
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {isRec : Bool}
   {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
@@ -64,28 +67,28 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
 
 /-- **THE FOREST-WIDE NODE LIST at the block install** (see the module docstring). -/
 theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (hcovC : LfpCover mC [])
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g) :
     ∃ (ns : List PosTree) (par : Nat → Nat),
-      (∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t) ∧
-      (∀ t ∈ ns, ConLeche.NodeLeafOk (pureOps .verified) env₁ R.ctx t) ∧
+      (∀ t ∈ ns, PosNodeOk ops env₁ R.ctx t) ∧
+      (∀ t ∈ ns, ConLeche.NodeLeafOk ops env₁ R.ctx t) ∧
       NodeListFacts mC R.ctx ns ∧
       ParentPtrs ns par ∧
       (∀ t ∈ ns, t.anc = t.occ ∨ t.anc = []) ∧
-      GenMemberForests env₁ p₁ kinds nfs R.ctx ns ∧
+      GenMemberForests ops env₁ p₁ kinds nfs R.ctx ns ∧
       (∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member = none →
-        ∃ t ∈ ns, NodeMajor (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁
+        ∃ t ∈ ns, NodeMajor ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁
           (p₁.formers.map (·.type)) R.ctx (R.g.cls.getD (genClsOf R.rd c) default) t) ∧
-      ∀ t ∈ ns, ConLeche.FrameRec (pureOps .verified) env₁ R.ctx R.st.ctorNfs.toList t.anc
+      ∀ t ∈ ns, ConLeche.FrameRec ops env₁ R.ctx R.st.ctorNfs.toList t.anc
         t.key.lvls t.key.ds t.grp := by
   classical
   have hrun := rootRunS_of hwf₁ hInd hAt hlps hClps hCtors hPos
@@ -115,8 +118,8 @@ theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
   obtain ⟨cvTa0, fvsP, rest, holes, h1, h2, h3, hctx, hpsub, hall⟩ :=
     genOutsideClass_reachedNode hwf₁ hPos R rfl (genRun_heads hCtors) rfl hT hcl hlpsC
   -- the member constructors' derivations
-  have hwsc : ∀ dep e w, (pureOps .verified).whnf env₁ dep e = .ok w → Expr.WScoped dep e →
-      Expr.WScoped dep w := fun dep e w hw hws => ConLeche.whnf_WScoped hwf₁ hw hws
+  have hwsc : ∀ dep e w, ops.whnf env₁ dep e = .ok w → Expr.WScoped dep e →
+      Expr.WScoped dep w := fun dep e w hw hws => ConLeche.whnf_WScoped hwf₁ (ConLeche.OpsW.pure hw) hws
   obtain ⟨cvTa0', fvsP', rest', holes', h1', h2', h3', hder⟩ :=
     ConLeche.checkBlockPositivity_deriv hwsc hPos
   rw [h1] at h1'
@@ -169,33 +172,33 @@ theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
       {crest tyN : Expr} {ks : List NestFieldKind} {ts : List PosTree},
       p₁.memberCtors[m]? = some cs → cs[j]? = some ctor →
       ConLeche.nestCrest ctx.names (p₁.lps.map .param) ctx.params holes ctor.1.type = some crest →
-      ConLeche.MemberCtorD (pureOps .verified) env₁ ctx ctor.2 crest ks tyN ts →
-      ∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk (pureOps .verified) env₁ ctx u := by
+      ConLeche.MemberCtorD ops env₁ ctx ctor.2 crest ks tyN ts →
+      ∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk ops env₁ ctx u := by
     intro m j cs ctor crest tyN ks ts hm hj hcr hd
     obtain ⟨nds, cur, hd, -⟩ := hd
     exact ConLeche.posD_leafOk hwf₁ hfindC hclC hd ConLeche.StackOk.nil (Nat.le_refl _)
       (fun l hl _ => Or.inl ⟨holes, h3, ConLeche.fvarLeaves_nestCrest (hcl m cs hm j ctor hj)
         (by rw [ConLeche.nestHoles_length h3]; exact Nat.le_refl _) hcr l hl⟩)
   have hleafS : ∀ {key : NestKey} {ts : List PosTree},
-      PosD (pureOps .verified) env₁ ctx (.seed key) ts →
-      ∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk (pureOps .verified) env₁ ctx u :=
+      PosD ops env₁ ctx (.seed key) ts →
+      ∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk ops env₁ ctx u :=
     fun hd => ConLeche.posD_leafOk hwf₁ hfindC hclC hd ⟨holes, h3⟩
   -- one forest per outside class
   have hex : ∀ c, ∃ ts : List PosTree,
-      ConLeche.TreeRec (pureOps .verified) env₁ ctx R.st.ctorNfs.toList ts ∧
+      ConLeche.TreeRec ops env₁ ctx R.st.ctorNfs.toList ts ∧
       (∀ r ∈ ts, r.occ = []) ∧
-      (∀ u ∈ PosTree.forest ts, PosNodeOk (pureOps .verified) env₁ ctx u) ∧
-      (∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk (pureOps .verified) env₁ ctx u) ∧
+      (∀ u ∈ PosTree.forest ts, PosNodeOk ops env₁ ctx u) ∧
+      (∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk ops env₁ ctx u) ∧
       (c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member = none →
-        ∃ t ∈ PosTree.forest ts, NodeMajor (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁
+        ∃ t ∈ PosTree.forest ts, NodeMajor ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁
           (p₁.formers.map (·.type)) ctx (R.g.cls.getD (genClsOf R.rd c) default) t) := by
     intro c
     by_cases h : c < out.length ∧ (R.g.cls.getD (genClsOf R.rd c) default).member = none
     · have hMeq := genOut_major_eq R h.1
       obtain ⟨ts, hS, hTR, t, hR, -, hNM⟩ := hall c h.1 (by rw [hMeq]; exact h.2)
       have hroots : (∀ r ∈ ts, r.occ = []) ∧
-          (∀ u ∈ PosTree.forest ts, PosNodeOk (pureOps .verified) env₁ ctx u) ∧
-          ∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk (pureOps .verified) env₁ ctx u := by
+          (∀ u ∈ PosTree.forest ts, PosNodeOk ops env₁ ctx u) ∧
+          ∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk ops env₁ ctx u := by
         rcases hS with ⟨m0, cs0, j0, ctor0, crest0, ks0, hm0, hj0, hcr0, hd⟩ | ⟨key, hd⟩
         · exact ⟨(ConLeche.memberCtorD_nodes hd).1, (ConLeche.memberCtorD_nodes hd).2,
             hleafM hm0 hj0 (hparams ▸ hcr0) hd⟩
@@ -209,15 +212,15 @@ theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
   obtain ⟨tsOf, htsOf⟩ := Classical.axiomOfChoice hex
   -- one forest per member constructor
   have hexM : ∀ q : Nat × Nat, ∃ ts : List PosTree,
-      ConLeche.TreeRec (pureOps .verified) env₁ ctx R.st.ctorNfs.toList ts ∧
+      ConLeche.TreeRec ops env₁ ctx R.st.ctorNfs.toList ts ∧
       (∀ r ∈ ts, r.occ = []) ∧
-      (∀ u ∈ PosTree.forest ts, PosNodeOk (pureOps .verified) env₁ ctx u) ∧
-      (∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk (pureOps .verified) env₁ ctx u) ∧
+      (∀ u ∈ PosTree.forest ts, PosNodeOk ops env₁ ctx u) ∧
+      (∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk ops env₁ ctx u) ∧
       ∀ (cs : List (ConstantVal × Nat)) (ctor : ConstantVal × Nat),
         p₁.memberCtors[q.1]? = some cs → cs[q.2]? = some ctor → ∃ crest ks,
           ConLeche.nestCrest ctx.names (p₁.lps.map .param) ctx.params holes ctor.1.type
             = some crest ∧
-          ConLeche.MemberCtorD (pureOps .verified) env₁ ctx ctor.2 crest ks
+          ConLeche.MemberCtorD ops env₁ ctx ctor.2 crest ks
             ((nfs.getD q.1 []).getD q.2 default) ts ∧
           (kinds.getD q.1 []).getD q.2 [] = ks := by
     intro q
@@ -244,10 +247,10 @@ theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
   have hns : ns = PosTree.forest (rtC ++ rtM) := (PosTree.annF_spec _).1
   -- every root is a chosen forest's root
   have hsrc : ∀ r ∈ rtC ++ rtM, ∃ ts : List PosTree, r ∈ ts ∧
-      ConLeche.TreeRec (pureOps .verified) env₁ ctx R.st.ctorNfs.toList ts ∧
+      ConLeche.TreeRec ops env₁ ctx R.st.ctorNfs.toList ts ∧
       (∀ r ∈ ts, r.occ = []) ∧
-      (∀ u ∈ PosTree.forest ts, PosNodeOk (pureOps .verified) env₁ ctx u) ∧
-      ∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk (pureOps .verified) env₁ ctx u := by
+      (∀ u ∈ PosTree.forest ts, PosNodeOk ops env₁ ctx u) ∧
+      ∀ u ∈ PosTree.forest ts, ConLeche.NodeLeafOk ops env₁ ctx u := by
     intro r hr
     rcases List.mem_append.mp hr with hr | hr
     · obtain ⟨c, -, hrc⟩ := List.mem_flatMap.mp hr
@@ -258,13 +261,13 @@ theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
         (htsM (m, j)).2.2.2.1⟩
   have hroot0 : ∀ r ∈ rtC ++ rtM, r.occ = [] := fun r hr => by
     obtain ⟨ts, hrt, -, h0, -⟩ := hsrc r hr; exact h0 r hrt
-  have hokAll : ∀ u ∈ PosTree.forest (rtC ++ rtM), PosNodeOk (pureOps .verified) env₁ ctx u := by
+  have hokAll : ∀ u ∈ PosTree.forest (rtC ++ rtM), PosNodeOk ops env₁ ctx u := by
     intro u hu
     obtain ⟨r, hr, hur⟩ := ConLeche.PosTree.mem_forest_iff.mp hu
     obtain ⟨ts, hrt, -, -, hok, -⟩ := hsrc r hr
     exact hok u (ConLeche.PosTree.mem_forest_iff.mpr ⟨r, hrt, hur⟩)
   have hleafAll : ∀ u ∈ PosTree.forest (rtC ++ rtM),
-      ConLeche.NodeLeafOk (pureOps .verified) env₁ ctx u := by
+      ConLeche.NodeLeafOk ops env₁ ctx u := by
     intro u hu
     obtain ⟨r, hr, hur⟩ := ConLeche.PosTree.mem_forest_iff.mp hu
     obtain ⟨ts, hrt, -, -, -, hlf⟩ := hsrc r hr
@@ -275,7 +278,7 @@ theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
     rw [hns]
     obtain ⟨r, hr, hur⟩ := ConLeche.PosTree.mem_forest_iff.mp hu
     exact ConLeche.PosTree.mem_forest_iff.mpr ⟨r, hts r hr, hur⟩
-  have hmemOk : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ ctx t := fun t ht =>
+  have hmemOk : ∀ t ∈ ns, PosNodeOk ops env₁ ctx t := fun t ht =>
     hokAll t (hns ▸ ht)
   have hsc : ∀ t ∈ ns, ConLeche.ProgScB ctx t.occ := fun t ht =>
     PosTree.forest_progScB_roots hroot0 hokAll t (hns ▸ ht)

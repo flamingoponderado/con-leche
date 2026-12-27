@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Fold
 import ConLeche.Model.BasisCover
 import ConLeche.Model.Inductives.GenWalkDerRun
+import ConLeche.Model.Inductives.BlockStep
 
 public section
 
@@ -30,7 +31,8 @@ variable {pins : List ConLeche.NatOpPinSet}
 
 /-- **The inductive tier's contract.** -/
 theorem indTier : IndTier V where
-  install := blockInstallS_of genNodeListOpen
+  install m hoff hcov hN hdp hres hrun hwf hstr :=
+    blockInstallS_of genNodeListOpen m hoff hcov hN hdp hres hrun blockLanes_pure hwf hstr
   basis_cover m m' D hcov hq hok hrun _ _ hL hD := basisCover m m' D hcov hq hok hrun hL hD
   quot_cover m m' hcov hq _ _ hL := quotCover m m' hcov hq hL
 

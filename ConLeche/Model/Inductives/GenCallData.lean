@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenCallKit
 public import ConLeche.Model.Inductives.GenNodeList
 
@@ -21,6 +22,9 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape BlockShap
   ClassGen ClassCtor ClassRead GenRecRun ClassMajorRun ClassCtorRun openPisAtFvars
   targetPiDomsWith pureOps mkFEnv NestState)
 
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
+
 section Decode
 
 variable {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool}
@@ -31,19 +35,19 @@ variable {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool}
 `j`-th constructor of recursor `c`'s class, its run, the rule generated
 for it. -/
 theorem genCtor_at
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) {c : Nat} (hc : c < (ConLeche.tgtRs out).length) {j : Nat}
     (hj : j < ((out.getD c default).2.1).ctors.length) :
     ∃ cls M₀ nfs ctor x gen, R.rd.recCls[c]? = some cls ∧ cls < R.Ms.length ∧
       R.Ms₀[cls]? = some M₀ ∧ R.Ms[cls]? = some { M₀ with nfs := nfs } ∧
       (out.getD c default).2.1 = { M₀ with nfs := nfs } ∧
-      Nonempty (ClassMajorRun .verified (mkFEnv envC) p R.ctx.params
+      Nonempty (ClassMajorRun ops (mkFEnv envC) p R.ctx.params
         (R.keys.getD cls default) M₀) ∧
-      ConLeche.targetMajorNfs (pureOps .verified) envC p (p.formers.map (·.type))
+      ConLeche.targetMajorNfs ops envC p (p.formers.map (·.type))
         M₀.pfvs M₀.lvls M₀.ds M₀.ctors R.st.ctorNfs.toList = .ok nfs ∧
       M₀.ctors[j]? = some ctor ∧ (R.ctors.getD cls [])[j]? = some x ∧
       genCtorAt R.g R.rd c j = x ∧
-      Nonempty (ClassCtorRun .verified envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) ∧
+      Nonempty (ClassCtorRun ops envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) ∧
       ConLeche.classGenRule R.g (ConLeche.classRecOf R.rd.recCls R.cvGs)
         ((out.getD c default).1.levelParams.map .param) cls x = some gen := by
   have hi' : c < out.length := by simpa [ConLeche.tgtRs] using hc

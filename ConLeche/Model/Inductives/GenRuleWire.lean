@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenExtraRowsTU
 public import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Cover
@@ -42,6 +43,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ClassGen Cla
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. The block install's records -/
 
@@ -232,7 +235,7 @@ fires `.nested` at its major's levels, whose count is the constructor's level co
 theorem genRuleLevels_of {envI envC : Env} {pp : ConLeche.BlockShape} {nb : Bool}
     {pos : ConLeche.NestState} {block : List ConstantInfo}
     {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)}
-    (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv envI) envI (ConLeche.mkFEnv envC) pp nb
+    (R : ConLeche.GenRecRun ops (ConLeche.mkFEnv envI) envI (ConLeche.mkFEnv envC) pp nb
       pos block out)
     {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hn : envC.find? n = none)

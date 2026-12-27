@@ -262,7 +262,7 @@ theorem openPisAtFvars_prefix_getElem {n N : Nat} {e : Expr} {d : Nat}
 `recStage_tyBounds` derives them inline; they are named here
 because the hop needs them on their own. -/
 theorem recStage_tyClosed
-    (h : ConLeche.RecStageG .verified envC p rs)
+    (h : ConLeche.RecStageG ops envC p rs)
     {i : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[i]? = some r) :
     Expr.WScoped 0 r.1.type ∧ r.1.type.looseBVarsBounded 0 = true := by
@@ -394,7 +394,7 @@ theorem FvarList.cons {E : Nat} {xs : List Expr} (h : FvarList E xs) (ty : Expr)
 
 /-- **The node's own typing**: the residue sub-term the walk has
 reached was inferred by the rule stage's own run, at the checker's
-CERTIFIED grade (`inferTypeCore .verified false` is
+CERTIFIED grade (`ops.inferType` is
 `Infer … .full`, `Rules.inferTypeCore_bridge`).
 
 The fit of a guarded call's arguments is
@@ -511,7 +511,7 @@ theorem constsBound_instPisAt :
 /-- **A block's recursors share their level parameters.** -/
 theorem recStage_lps {envC : Env} {p : ConLeche.BlockShape}
     {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
-    (h : ConLeche.RecStageG .verified envC p rs)
+    (h : ConLeche.RecStageG ops envC p rs)
     {i j : Nat} {r r' : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[i]? = some r) (hr' : rs[j]? = some r') :
     r.1.levelParams = r'.1.levelParams := by
@@ -539,7 +539,7 @@ theorem recStage_lps {envC : Env} {p : ConLeche.BlockShape}
 /-- **`hrPle`**: the recursor's rule prefix does not reach past its
 major premise — the stage's own equation `mI = rP + nIdx`. -/
 theorem blockRecHrPle
-    (h : ConLeche.RecStageG .verified envC p rs)
+    (h : ConLeche.RecStageG ops envC p rs)
     {j : Nat} (hj : j < rs.length) :
     p.rulePrefixAt j ≤ p.majorIdxAt j := by
   obtain ⟨-, hlenR, hall⟩ := recStageG_recNames h
@@ -550,7 +550,7 @@ theorem blockRecHrPle
 constructor of the recursor's major. -/
 theorem recStage_rulesLen {envC : Env} {p : BlockShape}
     {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
-    (h : ConLeche.RecStageG .verified envC p rs)
+    (h : ConLeche.RecStageG ops envC p rs)
     {c : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[c]? = some r) : r.2.1.length = r.2.2.2.length := by
   obtain ⟨R⟩ := id h
@@ -608,9 +608,9 @@ environment**, stated at the list the model's bare cons is built over
 this file's public view): the rule record's `htyR`. -/
 theorem recStage_rhsInfer {envC : Env} {p : BlockShape}
     {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
-    (h : ConLeche.RecStageG .verified envC p rs) :
+    (h : ConLeche.RecStageG ops envC p rs) :
     ∀ r ∈ rs, ∀ rhsA ∈ r.2.1, ∃ tyR : Expr,
-      ConLeche.inferTypeCore .verified false
+      ops.inferType
           (consBlockRecsBare p 0 (rs.map fun r => (r.1, r.2.2.1)) envC) 0 rhsA
         = .ok tyR := by
   obtain ⟨R⟩ := id h

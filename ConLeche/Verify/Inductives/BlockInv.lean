@@ -39,7 +39,7 @@ set_option linter.unusedSimpArgs false
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {ops : CheckerOps CheckM}
 
 local syntax "close_throw" : tactic
 local macro_rules
@@ -56,10 +56,10 @@ k members nothing is consed before every former has been checked
 (official's `declare_inductive_types`). -/
 theorem checkBlockTele_shape {env : Env} {nP : Nat} {ms : MemberShape}
     {cvTa : ConstantVal} {s : Level}
-    (h : checkBlockTele (pureOps mode) env nP ms = .ok (cvTa, s)) :
+    (h : checkBlockTele ops env nP ms = .ok (cvTa, s)) :
     ∃ cvT : ConstantVal,
       cvT.name = ms.cvT.name ∧ cvT.levelParams = ms.cvT.levelParams ∧
-      cvTa = cvT ∧ checkConstantVal (pureOps mode) env cvT = .ok () ∧
+      cvTa = cvT ∧ checkConstantVal ops env cvT = .ok () ∧
       ∃ bs, cvTa.type.stripPis (nP + ms.nIdx) = some (bs, .sort s) := by
   unfold checkBlockTele at h
   obtain ⟨u₀, hccv₀, h⟩ := exceptBind_ok h
@@ -86,10 +86,10 @@ theorem checkBlockTele_shape {env : Env} {nP : Nat} {ms : MemberShape}
 /-- The members' formers, positionally. -/
 theorem checkBlockTeles_inv {env : Env} {nP : Nat} :
     ∀ {mss : List MemberShape} {cvs : List (ConstantVal × Level)},
-      checkBlockTeles (pureOps mode) env nP mss = .ok cvs →
+      checkBlockTeles ops env nP mss = .ok cvs →
       cvs.length = mss.length ∧
       ∀ (i : Nat) (ms : MemberShape), mss[i]? = some ms →
-        ∃ q, cvs[i]? = some q ∧ checkBlockTele (pureOps mode) env nP ms = .ok q
+        ∃ q, cvs[i]? = some q ∧ checkBlockTele ops env nP ms = .ok q
   | [], cvs, h => by
     simp only [checkBlockTeles, pure, Except.pure, Except.ok.injEq] at h
     subst h
@@ -116,9 +116,9 @@ theorem checkBlockTeles_inv {env : Env} {nP : Nat} :
 /-- The parameter-domain agreement, positionally: every one of the
 `nP` domains is definitionally member 0's. -/
 theorem checkBlockDomsAt_inv {env : Env} {off : Nat} {fvs doms : List Expr} :
-    ∀ {j : Nat}, checkBlockDomsAt (pureOps mode) env off fvs doms j = .ok () →
+    ∀ {j : Nat}, checkBlockDomsAt ops env off fvs doms j = .ok () →
       ∀ i, i < j → ∃ a b, fvs[i]? = some a ∧ doms[i]? = some b ∧
-        isDefEqCore mode false env (off + i) (Expr.fvarTypeD a) b = .ok true
+        ops.isDefEq env (off + i) (Expr.fvarTypeD a) b = .ok true
   | 0, _ => fun i hi => absurd hi (Nat.not_lt_zero i)
   | j + 1, h => by
     unfold checkBlockDomsAt at h
@@ -148,13 +148,13 @@ definitionally member 0's, and carries a result sort `Level.isEquiv` to
 member 0's. -/
 theorem checkBlockAgree_inv {env : Env} {nP : Nat} {cvTa0 : ConstantVal} {s0 : Level} :
     ∀ {cvs : List (ConstantVal × Level)},
-      checkBlockAgree (pureOps mode) env nP cvTa0 s0 cvs = .ok () →
+      checkBlockAgree ops env nP cvTa0 s0 cvs = .ok () →
       ∀ q ∈ cvs, (Level.isEquiv q.2 s0) = true ∧
         ∃ tfvs0 trest0 tfvs trest,
           openPisAtFvars nP cvTa0.type 0 = some (tfvs0, trest0) ∧
           openPisAtFvars nP q.1.type 0 = some (tfvs, trest) ∧
           tfvs.length = tfvs0.length ∧
-          checkBlockDomsAt (pureOps mode) env 0 tfvs
+          checkBlockDomsAt ops env 0 tfvs
             (tfvs0.map Expr.fvarTypeD) nP = .ok ()
   | [], _ => fun q hq => by simp at hq
   | (cvTa, s) :: rest, h => by
@@ -190,15 +190,15 @@ completed with member 0's result sort, and the k formers consed at
 once — the environment every constructor is then checked at. -/
 theorem checkBlockInds_shape {env envI : Env} {p : BlockShape} {isRec : Bool}
     {p₁ : BlockShape}
-    (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁)) :
+    (h : checkBlockInds ops env p isRec = .ok (envI, p₁)) :
     ∃ (ms0 : MemberShape) (rest : List MemberShape) (cvTa0 : ConstantVal) (s0 : Level)
       (cvs : List (ConstantVal × Level)),
       p.members = ms0 :: rest ∧
       p₁ = p.withSort s0 ∧
       envI = consBlockInds p₁ isRec (p.members.map (·.declared)) 0 env ∧
-      checkBlockTele (pureOps mode) env p.nP ms0 = .ok (cvTa0, s0) ∧
-      checkBlockTeles (pureOps mode) env p.nP rest = .ok cvs ∧
-      checkBlockAgree (pureOps mode) env p.nP cvTa0 s0 cvs = .ok () := by
+      checkBlockTele ops env p.nP ms0 = .ok (cvTa0, s0) ∧
+      checkBlockTeles ops env p.nP rest = .ok cvs ∧
+      checkBlockAgree ops env p.nP cvTa0 s0 cvs = .ok () := by
   unfold checkBlockInds at h
   cases hm : p.members with
   | nil => rw [hm] at h; close_throw
@@ -218,20 +218,20 @@ theorem checkBlockInds_shape {env envI : Env} {p : BlockShape} {isRec : Bool}
 /-- **A member under check, against what the stream declares**: its former at its telescope is
 the declared one where that shows a telescope, else the declared one's reduct, the declared type
 checked and the two compared. -/
-structure MemberAt (env : Env) (nP : Nat) (m : MemberShape) : Prop where
+structure MemberAt (ops : CheckerOps CheckM) (env : Env) (nP : Nat) (m : MemberShape) : Prop where
   name : m.cvT.name = m.declared.name
   lps : m.cvT.levelParams = m.declared.levelParams
   how : (formerDefHeaded m.declared = false ∧ m.cvT = m.declared) ∨
     (formerDefHeaded m.declared = true ∧ declinedAtDefinition.contains m.declared.name = false ∧
-      checkConstantVal (pureOps .verified) env m.declared = .ok () ∧
-      (pureOps .verified).isDefEq env 0 m.declared.type m.cvT.type = .ok true ∧
-      reducedFormer (pureOps .verified) env m.declared (nP + m.nIdx) = .ok m.cvT)
+      checkConstantVal ops env m.declared = .ok () ∧
+      ops.isDefEq env 0 m.declared.type m.cvT.type = .ok true ∧
+      reducedFormer ops env m.declared (nP + m.nIdx) = .ok m.cvT)
 
 /-- A member's reduction, inverted: the recogniser's member, at its telescope. -/
 theorem reduceMember_inv {env : Env} {nP : Nat} {m₀ m : MemberShape}
     (hd₀ : m₀.declared = m₀.cvT)
-    (h : reduceMember (m := CheckM) (pureOps .verified) env m₀ nP = .ok m) :
-    MemberAt env nP m ∧ m.declared = m₀.declared ∧ m.nIdx = m₀.nIdx ∧ m.ctors = m₀.ctors := by
+    (h : reduceMember (m := CheckM) ops env m₀ nP = .ok m) :
+    MemberAt ops env nP m ∧ m.declared = m₀.declared ∧ m.nIdx = m₀.nIdx ∧ m.ctors = m₀.ctors := by
   unfold reduceMember at h
   by_cases hd : formerDefHeaded m₀.cvT = true
   · rw [ite_eq_left hd] at h
@@ -255,9 +255,9 @@ theorem reduceMember_inv {env : Env} {nP : Nat} {m₀ m : MemberShape}
       · show cvR.levelParams = m₀.declared.levelParams
         rw [hd₀, hrf]
       · show formerDefHeaded m₀.declared = true ∧ declinedAtDefinition.contains m₀.declared.name = false ∧
-          checkConstantVal (pureOps .verified) env m₀.declared = .ok () ∧
-          (pureOps .verified).isDefEq env 0 m₀.declared.type cvR.type = .ok true ∧
-          reducedFormer (pureOps .verified) env m₀.declared (nP + m₀.nIdx) = .ok cvR
+          checkConstantVal ops env m₀.declared = .ok () ∧
+          ops.isDefEq env 0 m₀.declared.type cvR.type = .ok true ∧
+          reducedFormer ops env m₀.declared (nP + m₀.nIdx) = .ok cvR
         rw [hd₀]
         exact ⟨hd, by simpa using hg, h₁, hb, hR⟩
   · rw [ite_eq_right hd] at h
@@ -269,8 +269,8 @@ theorem reduceMember_inv {env : Env} {nP : Nat} {m₀ m : MemberShape}
 /-- The members' reduction, inverted. -/
 theorem reduceMembers_inv {env : Env} {nP : Nat} :
     ∀ {l l' : List MemberShape}, (∀ m ∈ l, m.declared = m.cvT) →
-      reduceMembers (m := CheckM) (pureOps .verified) env nP l = .ok l' →
-      (∀ m ∈ l', MemberAt env nP m) ∧ l'.map (·.declared) = l.map (·.declared) ∧
+      reduceMembers (m := CheckM) ops env nP l = .ok l' →
+      (∀ m ∈ l', MemberAt ops env nP m) ∧ l'.map (·.declared) = l.map (·.declared) ∧
         l'.map (·.cvT.name) = l.map (·.cvT.name) ∧ l'.map (·.nIdx) = l.map (·.nIdx) ∧
         l'.map (·.ctors) = l.map (·.ctors)
   | [], l', _, h => by
@@ -295,7 +295,7 @@ theorem reduceMembers_inv {env : Env} {nP : Nat} :
 /-- The checked formers are the members' telescopes, and the shape keeps the members. -/
 theorem checkBlockInds_members {env envI : Env} {p : BlockShape} {isRec : Bool}
     {p₁ : BlockShape}
-    (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁)) :
+    (h : checkBlockInds ops env p isRec = .ok (envI, p₁)) :
     p₁.members = p.members := by
   obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, rfl, -, hq, hcvs, -⟩ := checkBlockInds_shape h
   rfl
@@ -304,11 +304,11 @@ theorem checkBlockInds_members {env envI : Env} {p : BlockShape} {isRec : Bool}
 theorem checkBlockInds_teles {env : Env} {p : BlockShape}
     {ms0 : MemberShape} {rest : List MemberShape} {cvTa0 : ConstantVal} {s0 : Level}
     {cvs : List (ConstantVal × Level)} (hm : p.members = ms0 :: rest)
-    (hq : checkBlockTele (pureOps mode) env p.nP ms0 = .ok (cvTa0, s0))
-    (hcvs : checkBlockTeles (pureOps mode) env p.nP rest = .ok cvs) :
+    (hq : checkBlockTele ops env p.nP ms0 = .ok (cvTa0, s0))
+    (hcvs : checkBlockTeles ops env p.nP rest = .ok cvs) :
     cvTa0 :: cvs.map (·.1) = p.formers := by
   have hone : ∀ {ms : MemberShape} {x : ConstantVal × Level},
-      checkBlockTele (pureOps mode) env p.nP ms = .ok x → x.1 = ms.cvT := by
+      checkBlockTele ops env p.nP ms = .ok x → x.1 = ms.cvT := by
     intro ms x hx
     obtain ⟨cv, s⟩ := x
     unfold checkBlockTele at hx
@@ -326,7 +326,7 @@ theorem checkBlockInds_teles {env : Env} {p : BlockShape}
     · rw [ite_eq_right hc] at hx
       close_throw
   have hall : ∀ {l : List MemberShape} {xs : List (ConstantVal × Level)},
-      checkBlockTeles (pureOps mode) env p.nP l = .ok xs → xs.map (·.1) = l.map (·.cvT) := by
+      checkBlockTeles ops env p.nP l = .ok xs → xs.map (·.1) = l.map (·.cvT) := by
     intro l
     induction l with
     | nil => intro xs hx; simp only [checkBlockTeles, pure, Except.pure, Except.ok.injEq] at hx; subst hx; rfl
@@ -346,20 +346,20 @@ theorem checkBlockInds_teles {env : Env} {p : BlockShape}
 /-- Every member's telescope was checked as a constant. -/
 theorem checkBlockInds_checked {env envI : Env} {p : BlockShape} {isRec : Bool}
     {p₁ : BlockShape}
-    (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁)) :
-    ∀ ms ∈ p.members, checkConstantVal (pureOps mode) env ms.cvT = .ok () := by
+    (h : checkBlockInds ops env p isRec = .ok (envI, p₁)) :
+    ∀ ms ∈ p.members, checkConstantVal ops env ms.cvT = .ok () := by
   obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, -, -, hq, hcvs, -⟩ := checkBlockInds_shape h
   have hone : ∀ {ms : MemberShape} {x : ConstantVal × Level},
-      checkBlockTele (pureOps mode) env p.nP ms = .ok x →
-      checkConstantVal (pureOps mode) env ms.cvT = .ok () := by
+      checkBlockTele ops env p.nP ms = .ok x →
+      checkConstantVal ops env ms.cvT = .ok () := by
     intro ms x hx
     unfold checkBlockTele at hx
     obtain ⟨u, hu, -⟩ := exceptBind_ok hx
     cases u
     exact hu
   have hall : ∀ {l : List MemberShape} {xs : List (ConstantVal × Level)},
-      checkBlockTeles (pureOps mode) env p.nP l = .ok xs →
-      ∀ ms ∈ l, checkConstantVal (pureOps mode) env ms.cvT = .ok () := by
+      checkBlockTeles ops env p.nP l = .ok xs →
+      ∀ ms ∈ l, checkConstantVal ops env ms.cvT = .ok () := by
     intro l
     induction l with
     | nil => intro _ _ _ hm; exact nomatch hm
@@ -383,19 +383,19 @@ theorem checkBlockInds_checked {env envI : Env} {p : BlockShape} {isRec : Bool}
 constructor loop at the member's own name and index count, at the
 BLOCK's level parameters, parameter count, result sort and
 elimination data, with the constructors' fields' sorts. -/
-abbrev BlockCtorsRun (mode : CheckMode) (env₀ env : Env) (q : BlockShape)
+abbrev BlockCtorsRun (ops : CheckerOps CheckM) (env₀ env : Env) (q : BlockShape)
     (l : List MemberShape) (sortsss : List (List (List Level))) : Prop :=
   sortsss.length = l.length ∧
   ∀ (i : Nat) (ms : MemberShape), l[i]? = some ms →
     ∃ sortss, sortsss[i]? = some sortss ∧
-      SumCtorsRun mode env₀ env ms.cvT.name q.lps q.nP ms.nIdx
+      SumCtorsRun ops env₀ env ms.cvT.name q.lps q.nP ms.nIdx
         q.resSort q.isProp q.large ms.cvT ms.ctors ms.ctors sortss
 
 /-- **Every member's constructors**, positionally. -/
 theorem checkBlockCtors_inv {env₀ env : Env} {q : BlockShape} :
     ∀ {l : List MemberShape},
-      checkBlockCtors (pureOps mode) env₀ env q l = .ok () →
-      ∃ sortsss, BlockCtorsRun mode env₀ env q l sortsss
+      checkBlockCtors ops env₀ env q l = .ok () →
+      ∃ sortsss, BlockCtorsRun ops env₀ env q l sortsss
   | [], _ => ⟨[], rfl, fun i ms hmc => by simp at hmc⟩
   | ms :: rest, h => by
     unfold checkBlockCtors at h
@@ -424,16 +424,16 @@ the walk of the outside classes from its state, and the record
 completed. -/
 theorem checkBlockPass_inv {env : Env} {p₀ : BlockShape} {isRec : Bool}
     {q : BlockPass Env}
-    (h : checkBlockPass (pureOps mode) env p₀ isRec = .ok q) :
+    (h : checkBlockPass ops env p₀ isRec = .ok q) :
     ∃ (sortsss : List (List (List Level))) (nfs : List (List Expr)) (ctx : NestCtx)
       (holes : List Expr) (pos st : NestState),
-      checkBlockInds (pureOps mode) env p₀ isRec = .ok (q.env₁, q.p) ∧
-      BlockCtorsRun mode q.env₁ q.env₁ q.p q.p.members sortsss ∧
+      checkBlockInds ops env p₀ isRec = .ok (q.env₁, q.p) ∧
+      BlockCtorsRun ops q.env₁ q.env₁ q.p q.p.members sortsss ∧
       blockNestCtx (m := CheckM) q.p q.env₁.find? = .ok (ctx, holes) ∧
-      checkBlockClasses (pureOps mode) (mkFEnv q.env₁) q.p
+      checkBlockClasses ops (mkFEnv q.env₁) q.p
         ctx.params = .ok (q.rd, q.cls) ∧
-      PositivityRun (pureOps mode) q.env₁ q.env₁.find? q.p q.kinds nfs pos ∧
-      nestSeeds (pureOps mode) q.env₁ ctx (classSeeds ctx holes q.cls) pos = .ok st ∧
+      PositivityRun ops q.env₁ q.env₁.find? q.p q.kinds nfs pos ∧
+      nestSeeds ops q.env₁ ctx (classSeeds ctx holes q.cls) pos = .ok st ∧
       q.params = ctx.params ∧ q.tbl = st.ctorNfs := by
   unfold checkBlockPass at h
   obtain ⟨r₁, hInd, h⟩ := exceptBind_ok h
@@ -458,19 +458,19 @@ theorem checkBlockPass_inv {env : Env} {p₀ : BlockShape} {isRec : Bool}
 
 /-- **What an accepting index-sorts stage establishes**, positionally: every member's index binders'
 sorts. -/
-abbrev BlockIdxSortsRun (mode : CheckMode) (env₁ : Env) (q : BlockShape)
+abbrev BlockIdxSortsRun (ops : CheckerOps CheckM) (env₁ : Env) (q : BlockShape)
     (l : List MemberShape) (isorts : List (List Level)) : Prop :=
   isorts.length = l.length ∧
   ∀ (i : Nat) (ms : MemberShape), l[i]? = some ms →
     ∃ is tfvs trest, isorts[i]? = some is ∧
       openPisAtFvars (q.nP + ms.nIdx) ms.cvT.type 0 = some (tfvs, trest) ∧
-      FieldSorts mode env₁ true false q.resSort q.nP (tfvs.drop q.nP) [] ms.nIdx is
+      FieldSorts ops env₁ true false q.resSort q.nP (tfvs.drop q.nP) [] ms.nIdx is
 
 /-- Every member's index binders' sorts, positionally. -/
 theorem checkBlockIdxSorts_inv {env₁ : Env} {q : BlockShape} :
     ∀ {l : List MemberShape},
-      checkBlockIdxSorts (pureOps mode) env₁ q l = .ok () →
-      ∃ isorts, BlockIdxSortsRun mode env₁ q l isorts
+      checkBlockIdxSorts ops env₁ q l = .ok () →
+      ∃ isorts, BlockIdxSortsRun ops env₁ q l isorts
   | [], _ => ⟨[], rfl, fun i mc hmc => by simp at hmc⟩
   | ms :: rest, h => by
     unfold checkBlockIdxSorts at h
@@ -602,7 +602,7 @@ theorem projMembersFrom_map {β : Type} (f : MemberShape → β) {p q : BlockSha
 /-- **What a reduction of its formers leaves of a block's install**: nothing changes. -/
 theorem blockInstall_reduced {env : Env} {p₀ : BlockShape} {ms : List MemberShape}
     (hd : ∀ m ∈ p₀.members, m.declared = m.cvT)
-    (h : reduceMembers (m := CheckM) (pureOps .verified) env p₀.nP p₀.members = .ok ms) :
+    (h : reduceMembers (m := CheckM) ops env p₀.nP p₀.members = .ok ms) :
     blockConstants { p₀ with members := ms } = blockConstants p₀ ∧
     blockTables ({ p₀ with members := ms } : BlockShape)
         ({ p₀ with members := ms } : BlockShape).projMembers
@@ -666,14 +666,14 @@ the RECURSOR STAGE — left opaque, as `checkBlockRec … = .ok out` — the
 stored recursors against the generated ones at the rule-less generated
 recursors (`streamRecsCheck`, task #431; task #645), the stored recursors consed
 with their rules at their majors, and the projection tables. -/
-theorem checkBlockTail_inv {block : List ConstantInfo} {q : BlockPass Env} {Q : List ProjTable} (h : checkBlockTail (m := CheckM) (pureOps mode) block q Q = .ok ()) :
+theorem checkBlockTail_inv {block : List ConstantInfo} {q : BlockPass Env} {Q : List ProjTable} (h : checkBlockTail (m := CheckM) ops block q Q = .ok ()) :
     ∃ (isorts : List (List Level))
       (out : List (ConstantVal × TargetMajor × List Expr)),
-      BlockIdxSortsRun mode q.env₁ q.p q.p.members isorts ∧
-      checkBlockRec (pureOps mode) (consBlockCtors q.p.nP q.p.ctorGroups q.env₁)
+      BlockIdxSortsRun ops q.env₁ q.p q.p.members isorts ∧
+      checkBlockRec ops (consBlockCtors q.p.nP q.p.ctorGroups q.env₁)
         q.p (blockNestedBit q.p q.kinds) q.params q.tbl.toList q.rd q.cls block = .ok out ∧
       streamKCheck (m := CheckM) q.p q.p.recs out = .ok () ∧
-      streamRecsCheck (m := CheckM) (pureOps mode)
+      streamRecsCheck (m := CheckM) ops
         (mkFEnv (consBlockRecsBare q.p 0 (out.map fun t => (t.1, t.2.1.nIdx))
           (consBlockCtors q.p.nP q.p.ctorGroups q.env₁))) q.p.recs (q.p.ruleOut out)
         = .ok () ∧
@@ -687,13 +687,13 @@ theorem checkBlockTail_inv {block : List ConstantInfo} {q : BlockPass Env} {Q : 
   cases u
   rw [hfl] at h
   dsimp only at h
-  cases hbd : checkBlockBound (m := CheckM) (pureOps mode) q.env₁ q.p with
+  cases hbd : checkBlockBound (m := CheckM) ops q.env₁ q.p with
   | error e => rw [hbd] at h; exact nomatch h
   | ok u =>
   cases u
   rw [hbd] at h
   dsimp only at h
-  cases hsorts : checkBlockIdxSorts (m := CheckM) (pureOps mode) q.env₁ q.p
+  cases hsorts : checkBlockIdxSorts (m := CheckM) ops q.env₁ q.p
       q.p.members with
   | error e => rw [hsorts] at h; exact nomatch h
   | ok u =>
@@ -701,7 +701,7 @@ theorem checkBlockTail_inv {block : List ConstantInfo} {q : BlockPass Env} {Q : 
   rw [hsorts] at h
   dsimp only at h
   obtain ⟨isorts, hIs⟩ := checkBlockIdxSorts_inv hsorts
-  cases hRec : checkBlockRec (m := CheckM) (pureOps mode)
+  cases hRec : checkBlockRec (m := CheckM) ops
       (consBlockCtors q.p.nP q.p.ctorGroups q.env₁) q.p
       (blockNestedBit q.p q.kinds) q.params q.tbl.toList q.rd q.cls block with
   | error e => rw [hRec] at h; exact nomatch h
@@ -714,7 +714,7 @@ theorem checkBlockTail_inv {block : List ConstantInfo} {q : BlockPass Env} {Q : 
   cases uK
   rw [hK] at h
   dsimp only at h
-  cases hS : streamRecsCheck (m := CheckM) (pureOps mode)
+  cases hS : streamRecsCheck (m := CheckM) ops
       (mkFEnv (consBlockRecsBare q.p 0 (out.map fun t => (t.1, t.2.1.nIdx))
           (consBlockCtors q.p.nP q.p.ctorGroups q.env₁))) q.p.recs (q.p.ruleOut out) with
   | error e => rw [hS] at h; exact nomatch h

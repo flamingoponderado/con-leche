@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.BlockCtorsStage
 import ConLeche.Model.Inductives.BlockInstall
 public import ConLeche.Model.Inductives.GenRuleWire
@@ -47,6 +49,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape MemberSha
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## The opened conclusion's arguments -/
 
@@ -141,14 +145,14 @@ variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
 /-- **A constructor's fields at the carrier, per field** (see the module docstring): the
 constructor check's field sorts, a field of sort `0` at an instance is the point, and a field
 that is one of the conclusion's index arguments is the result index there. -/
-theorem ctorFields_at (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (mF : EnvModel V env₁) (hoffF : OffBase env₁ mF.M) (hagF : AgreeOn env m.M mF.M)
+theorem ctorFields_at (m : EnvModel V env) (hoff : OpsAt ops env m.M)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
+    (mF : EnvModel V env₁) (hoffF : OpsAt ops env₁ mF.M) (hagF : AgreeOn env m.M mF.M)
     (hvalF : ∀ c, c < p₁.k →
       mF.M (blkMem p₁ c).cvT.name = (BlockData.ofRun m.M p₁ isorts).formerLeaf c)
     (hnd₁ : p₁.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
     (hloc : (BlockData.ofRun m.M p₁ isorts).LvLocal)
     (hcrest : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∃ ty : Expr,
       ConLeche.nestCanonCrest p₁.memberNames (p₁.lps.map .param) p₁.nP (blkCtor p₁ c j).1.type
@@ -161,7 +165,7 @@ theorem ctorFields_at (m : EnvModel V env) (hoff : OffBase env m.M)
       ∀ a ∈ blkIdxArgs p₁ c j, a.constsResolve env₁ = true)
     {c j : Nat} (hc : c < p₁.k) (hj : j < (blkMem p₁ c).ctors.length) :
     ∃ (xFvs idxArgs : List Expr) (sorts : List Level),
-      ConLeche.FieldSorts .verified env₁ p₁.isProp p₁.large p₁.resSort p₁.nP xFvs idxArgs
+      ConLeche.FieldSorts ops env₁ p₁.isProp p₁.large p₁.resSort p₁.nP xFvs idxArgs
         (blkCtor p₁ c j).2 sorts ∧
       ∀ (ψ : Name → Nat) (ps fs : List V),
         FitsS ((BlockData.ofRun m.M p₁ isorts).params ψ) ps →
@@ -236,8 +240,8 @@ theorem ctorFields_at (m : EnvModel V env) (hoff : OffBase env m.M)
         · rw [Expr.fvarLeaves_eq_nil_of_not_hasFvar hfv] at h; exact nomatch h
         · exact hbx _ h
     have hσD : FvarsOk mF.M ψ σ D := fun q hq => hok q (by simp [Expr.fvarLeaves, hq])
-    have hinf' : ConLeche.inferTypeCore .verified false env₁ (p₁.nP + i) D = .ok ty' := hinf
-    obtain ⟨-, hmU⟩ := sortRowAtF (harvestClaims mF hoffF ψ) mF.wf hinf' hens hfrD σ hσD
+    have hinf' : ops.inferType env₁ (p₁.nP + i) D = .ok ty' := hinf
+    obtain ⟨-, hmU⟩ := sortRowAtF (hoffF.cl ψ) hinf' hens hfrD σ hσD
     rw [hu0, univ_zero] at hmU
     have h0 := (hok (p₁.nP + i, D) (by simp [Expr.fvarLeaves])).1
     rw [hσi] at h0
@@ -275,23 +279,25 @@ theorem ctorFields_at (m : EnvModel V env) (hoff : OffBase env m.M)
 /-- **`GenBlockOpen.propFields` at the block step's situation** (the old
 `BlockCtorFacts.srcProp`): under a large eliminator, at a `Prop`-valued instance, two field
 spines of one constructor at the carrier with equal result indices are equal. -/
-theorem blockPropFields_run (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+theorem blockPropFields_run (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M]
+    (hoff : OpsAt ops env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hresC : ∀ c ∈ p.allCtors, ConLeche.reservedBasisNames.contains c.1.name = false)
     (hnd : p.memberNames.Nodup) (hndC : (p.allCtors.map (·.1.name)).Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    (hsorts : ConLeche.BlockIdxSortsRun .verified env₁ p₁ p₁.members isorts) :
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
+    (hsorts : ConLeche.BlockIdxSortsRun ops env₁ p₁ p₁.members isorts) :
     p₁.large = true → LfpPropFields (BlockData.ofRun m.M p₁ isorts).toLfp := by
   intro hL
   obtain ⟨hloc, hcrest, -, -⟩ := blockCtorsStage m hoff hcov hInd hAt hlps hClps hresM hresC
     hnd hndC hCtors hPos hsorts
   obtain ⟨mF, hagF, -, hoffF, -, hvalF⟩ :=
     blockFormers_real m hoff hcov hInd hAt hlps hresM hnd isorts
+  replace hoffF : OpsAt ops env₁ mF.M := opsAt mF hagF hoffF
   obtain ⟨-, -, -, hnm, -, -⟩ := blockInds_keeps hInd
   have hnd₁ : p₁.memberNames.Nodup := by rw [hnm]; exact hnd
   intro ψ hw c hc j hj ps ps' fs fs' hp hp' hfs hfs' hres
@@ -329,17 +335,18 @@ theorem blockPropFields_run (m : EnvModel V env) (hoff : OffBase env m.M) (hcov 
 `blockDeclaredFit_srcVals_zero`): under a large eliminator, at a `Prop`-valued instance, two hole
 fits of one constructor at the carrier of fitting parameters and one index tuple have equal
 fields (their result indices are the tuple's components). -/
-theorem blockFields_run (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+theorem blockFields_run (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M]
+    (hoff : OpsAt ops env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hresC : ∀ c ∈ p.allCtors, ConLeche.reservedBasisNames.contains c.1.name = false)
     (hnd : p.memberNames.Nodup) (hndC : (p.allCtors.map (·.1.name)).Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    (hsorts : ConLeche.BlockIdxSortsRun .verified env₁ p₁ p₁.members isorts) :
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
+    (hsorts : ConLeche.BlockIdxSortsRun ops env₁ p₁ p₁.members isorts) :
     p₁.large = true → ∀ (ψ : Name → Nat), (BlockData.ofRun m.M p₁ isorts).toLfp.w ψ = 0 →
     ∀ (ps : List V), FitsS ((BlockData.ofRun m.M p₁ isorts).toLfp.params ψ) ps →
     ∀ (t : V) (m' j : Nat) (fs fs' : List V),
@@ -381,9 +388,9 @@ its member's, distinct among the block's (`allCtors` nodup); an outside class's 
 container's stored constructors, recorded by a covered block that owns them at distinct names
 (`LfpOwn.ctorNames`). -/
 theorem genRun_majNames
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
     (hndC : (p.allCtors.map (·.1.name)).Nodup) (mC : EnvModel V envC) (hcovC : LfpCover mC [])
-    (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) p₁ nb
+    (R : ConLeche.GenRecRun ops (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) p₁ nb
       pos block out) :
     GenMajNames R.g := by
   obtain ⟨hm, -, -, -, -, -⟩ := blockInds_keeps hInd

@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.BlockFormers
 import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Verify.EnvGuards
@@ -33,6 +34,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps BlockShape M
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 section Run
 
@@ -41,8 +44,8 @@ variable {env env₁ : Env} {p₀ p : BlockShape} {isRec : Bool}
 omit [SetTheory V] in
 /-- A name no member carries is found in the formers' environment as before the block. -/
 theorem blockInds_find_off
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) {n : Name}
+    (hInd : ConLeche.checkBlockInds ops env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt ops env p₀.nP ms) {n : Name}
     (hn : p.memberNames.contains n = false) : env₁.find? n = env.find? n := by
   obtain ⟨-, -, -, -, -, he⟩ := blockInds_keeps hInd
   rw [he]
@@ -55,12 +58,12 @@ theorem blockInds_find_off
 omit [SetTheory V] in
 /-- A member's name is found in the formers' environment at its declared former. -/
 theorem blockInds_find_member
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) (hnd : p.memberNames.Nodup)
+    (hInd : ConLeche.checkBlockInds ops env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt ops env p₀.nP ms) (hnd : p.memberNames.Nodup)
     {n : Name} (hn : p.memberNames.contains n = true) :
     ∃ c, c < p.k ∧ env₁.find? n =
         some (.indInfo (blkMem p c).declared (ConLeche.blockCapsAt p c isRec)) ∧
-      (blkMem p c).declared.name = n ∧ ConLeche.MemberAt env p.nP (blkMem p c) := by
+      (blkMem p c).declared.name = n ∧ ConLeche.MemberAt ops env p.nP (blkMem p c) := by
   obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem (List.elem_iff.mp hn)
   have hck : c < p.k := by simpa [BlockShape.memberNames, BlockShape.k] using hc
   have hget : p.memberNames[c] = p.memberNames.getD c .anonymous := by
@@ -81,7 +84,7 @@ theorem formerDefHeaded_of_piResult {cv : ConstantVal}
 
 omit [SetTheory V] in
 /-- **No member carries a name declined at a definition whose shape ends in no sort.** -/
-theorem member_not_declined {nP : Nat} {ms : MemberShape} (hA : ConLeche.MemberAt env nP ms)
+theorem member_not_declined {nP : Nat} {ms : MemberShape} (hA : ConLeche.MemberAt ops env nP ms)
     (hn : ConLeche.declinedAtDefinition.contains ms.declared.name = true)
     (hd : ∀ s, ms.declared.type.piResult ≠ .sort s) : False := by
   have hdh := formerDefHeaded_of_piResult hd
@@ -92,8 +95,8 @@ theorem member_not_declined {nP : Nat} {ms : MemberShape} (hA : ConLeche.MemberA
 omit [SetTheory V] in
 /-- A string-support name with a sort-free shape is no member. -/
 theorem strName_not_member
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) (hnd : p.memberNames.Nodup)
+    (hInd : ConLeche.checkBlockInds ops env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt ops env p₀.nP ms) (hnd : p.memberNames.Nodup)
     {n : Name} (hdecl : ConLeche.declinedAtDefinition.contains n = true)
     (hshape : ∀ ci, env₁.find? n = some ci → ∀ s, ci.toConstantVal.type.piResult ≠ .sort s) :
     p.memberNames.contains n = false := by
@@ -108,8 +111,8 @@ omit [SetTheory V] in
 formers' environment** (see the module docstring): what `BlockData.ofStored_lfpOk`'s `hM` and
 the crests' readings ask (`eval_congr_off`). -/
 theorem agreeOff_of_run
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) (hnd : p.memberNames.Nodup)
+    (hInd : ConLeche.checkBlockInds ops env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt ops env p₀.nP ms) (hnd : p.memberNames.Nodup)
     (hwf : ConLeche.EnvWF env) (hwf₁ : ConLeche.EnvWF env₁) (hk : ConLeche.NatKinds env₁)
     {M M' : Name → List Nat → V} (hM : AgreeOn env M M') :
     AgreeOff env₁ p.memberNames M M' := by

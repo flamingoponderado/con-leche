@@ -22,7 +22,7 @@ instantiation.
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {ops : CheckerOps CheckM}
 
 local syntax "close_throw" term : tactic
 local macro_rules

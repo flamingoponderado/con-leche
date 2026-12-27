@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.BlockAccSyn
 public import ConLeche.Model.Inductives.ContAcc
 public import ConLeche.Model.Capstone
@@ -49,11 +51,13 @@ open ConLeche (Env Expr Name Level ConstantVal CheckM NestCtx NestHole NestField
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## The reduction soundness -/
 
 /-- **The whnf step's reduction soundness** at a model valued as the base off its stored names. -/
-theorem redSoundS_of {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem redSoundS_of {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     (φ : Name → Nat) : RedSound m.M φ env :=
   fun h => Rules.red_sound m (rulesInputsS_of m hoff φ) h
 
@@ -279,10 +283,10 @@ field accessible as an OUTPUT telescope with one bound per field, the bounds and
 outputs reading only the parameters and the ordinary earlier fields (`TMent`, U4), and the result
 indices — the opened crest's rest — hole-free. -/
 theorem memberCtorAcc {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
-    {φ : Name → Nat} {w : Nat} {ctx : NestCtx} (K : ContAccKit M φ w ctx env)
+    {φ : Name → Nat} {w : Nat} {ctx : NestCtx} (K : ContAccKit ops M φ w ctx env)
     (hred : RedSound M φ env) {nP k nF : Nat} (hhi : ctx.hiAt 0 = nP + k) (hcP : ctx.nP = nP)
     {crest tyN : Expr} {ks : List NestFieldKind} {ts : List PosTree}
-    (hd : ConLeche.MemberCtorD (pureOps .verified) env ctx nF crest ks tyN ts)
+    (hd : ConLeche.MemberCtorD ops env ctx nF crest ks tyN ts)
     (hcov : (∃ k ∈ ks, k.flat = false) → K.ok) (hfr : Frame (nP + k) crest)
     {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom M φ P crest)
     (hR : HoleRelA w ctx [] P R)
@@ -417,10 +421,10 @@ structure RootReads (M₁ : Name → List Nat → V) (p : BlockShape) (env₁ : 
 /-- **What the run gives of a block's member constructors** (the syntactic premises of the
 accessibility): the stage's run at a well-formed environment, the formers and the constructors'
 stored types closed, the constructors at the block's level parameters. -/
-structure RootRun (env₁ : Env) (p : BlockShape) (kinds : List (List (List NestFieldKind)))
+structure RootRun (ops : ConLeche.CheckerOps ConLeche.CheckM) (env₁ : Env) (p : BlockShape) (kinds : List (List (List NestFieldKind)))
     (nfs : List (List Expr)) (pos : ConLeche.NestState) : Prop where
   wf : ConLeche.EnvWF env₁
-  run : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p kinds nfs pos
+  run : ConLeche.PositivityRun ops env₁ env₁.find? p kinds nfs pos
   formerFvar : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false
   formerBVar : ∀ ms ∈ p.members, ms.cvT.type.looseBVarsBounded 0 = true
   ctorFvar : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
@@ -442,10 +446,10 @@ every member constructor read along the datum's accessibility relation at a mode
 formers' environment (its container rules by a kit `K`, read at a non-flat field only), and the
 crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
 theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
-    (hoff₁ : OffBase env₁ m₁.M) {p : BlockShape} {kinds : List (List (List NestFieldKind))}
+    (hoff₁ : OpsAt ops env₁ m₁.M) {p : BlockShape} {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : ConLeche.NestState} (isorts : List (List Level))
-    (hrun : RootRun env₁ p kinds nfs pos)
-    (K : ∀ ψ : Name → Nat, ContAccKit m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
+    (hrun : RootRun ops env₁ p kinds nfs pos)
+    (K : ∀ ψ : Name → Nat, ContAccKit ops m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
     (hcov : ∀ ψ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
       (∃ k ∈ (kinds.getD c []).getD j [], k.flat = false) → (K ψ).ok)
     (hC : ∀ (ψ : Name → Nat) (ps : List V),
@@ -553,9 +557,9 @@ theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : Env
 /-- **The hole fit of a flat block is accessible** (`ofRun_fitAcc` at the flat kit: no field is
 a container instance). -/
 theorem ofRun_fitAcc_flat {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
-    (hoff₁ : OffBase env₁ m₁.M) {p : BlockShape} {kinds : List (List (List NestFieldKind))}
+    (hoff₁ : OpsAt ops env₁ m₁.M) {p : BlockShape} {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : ConLeche.NestState} (isorts : List (List Level))
-    (hrun : RootRun env₁ p kinds nfs pos)
+    (hrun : RootRun ops env₁ p kinds nfs pos)
     (hflat : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
       ∀ k ∈ (kinds.getD c []).getD j [], k.flat = true)
     (hC : ∀ (ψ : Name → Nat) (ps : List V),
@@ -567,7 +571,7 @@ theorem ofRun_fitAcc_flat {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ 
         A ∈ˢ (tg ((BlockData.ofRun M₀ p isorts).w ψ) : V)) ∧
       (BlockData.ofRun M₀ p isorts).toLfp.FitAcc ψ ps A :=
   ofRun_fitAcc M₀ m₁ hoff₁ isorts hrun
-    (fun ψ => ContAccKit.flat m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
+    (fun ψ => ContAccKit.flat ops m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
     (fun _ c hc j hj ⟨k, hk, hf⟩ => by rw [hflat c hc j hj k hk] at hf; exact Bool.noConfusion hf)
     hC ψ ps hps
 
@@ -586,14 +590,14 @@ theorem holeRelAS_bot (w : Nat) (ctx : NestCtx) (prog : List NestHole) (P : (Nat
 what the constructors' lane reads for the fields' sorts, C (5)): every member constructor's
 derived telescope, its normal form the outputs closed over the result, and at any frames where
 the crest is a placed, graded type, the outputs reading as the opened inputs (`OutTele`). -/
-theorem rootWalk_outTele {env₁ : Env} (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁ m₁.M)
+theorem rootWalk_outTele {env₁ : Env} (m₁ : EnvModel V env₁) (hoff₁ : OpsAt ops env₁ m₁.M)
     {p : BlockShape} {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
-    {pos : ConLeche.NestState} (hrun : RootRun env₁ p kinds nfs pos) (ψ : Name → Nat)
-    (K : ContAccKit m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
+    {pos : ConLeche.NestState} (hrun : RootRun ops env₁ p kinds nfs pos) (ψ : Name → Nat)
+    (K : ContAccKit ops m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
     {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length)
     (hcov : (∃ k ∈ (kinds.getD c []).getD j [], k.flat = false) → K.ok) :
     ∃ ts nds cur,
-      PosD (pureOps .verified) env₁ (rootCtx p env₁)
+      PosD ops env₁ (rootCtx p env₁)
         (.tele [] ((rootCtx p env₁).hiAt 0) (blkCtor p c j).2 0 (rootCrest p env₁ c j)
           ((kinds.getD c []).getD j []) nds cur) ts ∧
       (nfs.getD c []).getD j default = ConLeche.closeTelescope nds ((rootCtx p env₁).hiAt 0) cur ∧

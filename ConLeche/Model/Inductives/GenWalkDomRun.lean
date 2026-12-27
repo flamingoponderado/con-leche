@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenWalkField
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.Inductives.BlockCtors
@@ -26,6 +27,8 @@ open ConLeche (Env Expr Name Level NestFieldKind PosD PosTree pureOps ρ₀ Eras
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- **One recursive field read at the rule's frame** (see the module docstring). -/
 theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShape} {env₁ : Env}
@@ -34,7 +37,7 @@ theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShap
     (hd : d.nP + d.k = (rootCtx p env₁).hiAt 0) (hnP : (rootCtx p env₁).nP = d.nP)
     (hM : AgreeOff env₁ (rootCtx p env₁).names M₁ M)
     {ks : List NestFieldKind} {nds : List Expr} {cur : Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env₁ (rootCtx p env₁)
+    (htele : PosD ops env₁ (rootCtx p env₁)
       (.tele [] ((rootCtx p env₁).hiAt 0) (d.nF c j) 0 (rootCrest p env₁ c j) ks nds cur) ts)
     (hfr : Frame ((rootCtx p env₁).hiAt 0) (rootCrest p env₁ c j))
     (hst : ((rootCrest p env₁ c j).stripPis (d.nF c j)).isSome = true)

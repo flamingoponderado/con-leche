@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.NodeMonoRun
 public import ConLeche.Verify.Inductives.PosKeyLeaves
 import ConLeche.Model.Inductives.ContHoleTy
@@ -34,6 +36,8 @@ open ConLeche (Env Expr Name Level NestCtx NestHole NestKey CheckM pureOps ρ₀
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## Junk off a fit -/
 
@@ -88,7 +92,7 @@ frame's head is covered, the hole's container is in the head's block, the key's 
 count is the block's and the hole's index count the member's. -/
 theorem stackHole_block {env : Env} {m : EnvModel V env} {ctx : NestCtx}
     (hcov : ContCover m ctx) {hk : NestHole}
-    (hS : ConLeche.StackHoleOk (pureOps .verified) env ctx hk) :
+    (hS : ConLeche.StackHoleOk ops env ctx hk) :
     ∃ D ∈ m.lfpBlocks, ∃ mm, mm < D.k ∧ D.member mm = hk.key.cname ∧
       hk.key.lvls.length = D.lps.length ∧ hk.key.ds.length = D.nP ∧ hk.nIdx = D.nIdx mm := by
   obtain ⟨⟨cty, hnI⟩, h, L, hnm, hq, hC, hin⟩ := hS
@@ -113,7 +117,8 @@ theorem stackHole_block {env : Env} {m : EnvModel V env} {ctx : NestCtx}
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some, he]
   have hkey : hk.key = ⟨D.member mm, hk.key.lvls, hk.key.ds⟩ := by rw [hmn]
   rw [hkey] at hnI
-  have hnIdx := hblk.nIdx mm hmm hk.base hk.key.lvls hk.key.ds hk.nIdx cty hdl hnI
+  have hnIdx := hblk.nIdx mm hmm hk.base hk.key.lvls hk.key.ds hk.nIdx cty hdl
+    (ConLeche.OpsW.nestInstType_eq (ops := ops) ▸ hnI)
   obtain ⟨cvC, capsC, tyC, hfC, -, hF⟩ := ConLeche.nestInstType_inv hnI
   obtain ⟨-, -, hRd, -, -⟩ := m.lfp_ok D hD
   obtain ⟨cv', caps', hf', hlps, -⟩ := hRd mm hmm
@@ -124,10 +129,10 @@ theorem stackHole_block {env : Env} {m : EnvModel V env} {ctx : NestCtx}
 /-- **A checked stack hole's value never holds the point above `Prop`** (see the module
 docstring): the hole's container applied to its key's values at a valuation placing them, then
 to any index list of the hole's arity. -/
-theorem stackHole_ptFree {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem stackHole_ptFree {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     {ctx : NestCtx} (hcov : ContCover m ctx) {hk : NestHole}
-    (hS : ConLeche.StackHoleOk (pureOps .verified) env ctx hk)
-    (hkty : ConLeche.familyKeyCheck (pureOps .verified) env ctx.find? hk.base hk.key.cname
+    (hS : ConLeche.StackHoleOk ops env ctx hk)
+    (hkty : ConLeche.familyKeyCheck ops env ctx.find? hk.base hk.key.cname
       hk.key.lvls hk.key.ds = .ok ())
     (hds : KeyArgsOk hk.key.ds hk.base) {φ : Name → Nat} {σ : Nat → V}
     (hσ : ∀ x ∈ hk.key.ds, FvarsOk m.M φ σ x) (hw : ctx.sort.eval φ ≠ 0) {vs : List V}

@@ -63,6 +63,7 @@ derived nodes' walk reading `GenWalkDer` (`GenNodeLandDer.lean`) that needs no m
 -/
 
 namespace ConLeche.Model
+set_option linter.unusedSectionVars false
 open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory SetTheory
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal NestCtx NestHole NestKey
   NestFieldKind PosD PosJ PosTree PosNodeOk CheckerOps CheckM pureOps BlockShape TargetMajor
@@ -106,7 +107,7 @@ the frames `prog`, its derived nodes `ts`. -/
 
 section Syn
 
-variable {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx}
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops] {env : Env} {ctx : NestCtx}
 
 theorem HoleFreeD.cons {prog : List NestHole} {bs : List Expr} {w a : Expr}
     (h : HoleFreeD ctx prog bs w) (ha : a.looseBVarsBounded 0 = true)
@@ -266,7 +267,7 @@ moved to the rule's frame (`callSubst` at the constructors' frame stack and the 
 fields of the class's constructor `j`). -/
 @[expose] def derSubst {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (u : PosTree) (c j : Nat) : Nat → Expr :=
   callSubst R.ctx (derStk R.ctx u) (genFvs R.g (genCtorAt R.g R.rd c j))
 
@@ -276,9 +277,9 @@ node `u` matching the outside class `c`, every recursive field `r` of `c`'s cons
 facts, and the field's shape: a hole leaf or a kid. -/
 @[expose] def GenWalkDerSyn {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
     (u : PosTree) : Prop :=
-  ∀ c, c < out.length → NodeMajor envC p (p.formers.map (·.type)) R.ctx (genCi R.g R.rd c) u →
+  ∀ c, c < out.length → NodeMajor ops envC p (p.formers.map (·.type)) R.ctx (genCi R.g R.rd c) u →
   ∀ j (l : Nat) (r : Nat × Nat × Nat), (genCtorAt R.g R.rd c j).recs[l]? = some r →
   ∃ (ctor : ConstantVal × Nat) (ctors : List (ConstantVal × Nat)) (crest : Expr)
     (ks : List NestFieldKind) (nds : List Expr) (cur : Expr) (ts : List PosTree) (ty : Expr)
@@ -288,9 +289,9 @@ facts, and the field's shape: a hole leaf or a kid. -/
     ConLeche.nestCrest (u.grp.map (·.1)) u.key.lvls u.key.ds
       (ConLeche.grpHoles (R.ctx.hiAt u.anc.length) u.grp)
       (ctor.1.type.instantiateLevelParams ctor.1.levelParams u.key.lvls) = some crest ∧
-    (pureOps .verified).inferType env₁ (derHi R.ctx u) crest = .ok ty ∧
-    (pureOps .verified).ensureSort env₁ (derHi R.ctx u) ty = .ok sv ∧
-    PosD (pureOps .verified) env₁ R.ctx
+    ops.inferType env₁ (derHi R.ctx u) crest = .ok ty ∧
+    ops.ensureSort env₁ (derHi R.ctx u) ty = .ok sv ∧
+    PosD ops env₁ R.ctx
       (.tele (derStk R.ctx u) (derHi R.ctx u) ctor.2 0 crest ks nds cur) ts ∧
     (∀ t ∈ ts, t ∈ u.kids) ∧
     r.1 < ctor.2 ∧ r.1 < nds.length ∧
@@ -333,7 +334,7 @@ facts, and the field's shape: a hole leaf or a kid. -/
           ErasedEqs (leaf'.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc)
             (w.getAppArgs.map (Expr.substFvars (derHi R.ctx u + r.1)
               (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) (derSubst R u c j))) ∧
-          ClassMatches envC p (p.formers.map (·.type)) (genCi R.g R.rd (genRecIdx R.rd r.2.1))
+          ClassMatches ops envC p (p.formers.map (·.type)) (genCi R.g R.rd (genRecIdx R.rd r.2.1))
             lv P)) ∨
       -- a kid
       (∃ (b : Bool) (bs : List Expr) (w : Expr) (n : Name) (us : List Level) (nI : Nat)
@@ -361,12 +362,13 @@ facts, and the field's shape: a hole leaf or a kid. -/
           ((w.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc).map
             (Expr.substFvars (derHi R.ctx u + r.1)
               (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) (derSubst R u c j))) ∧
-        ClassMatches envC p (p.formers.map (·.type)) (genCi R.g R.rd (genRecIdx R.rd r.2.1)) us
+        ClassMatches ops envC p (p.formers.map (·.type)) (genCi R.g R.rd (genRecIdx R.rd r.2.1)) us
           ((w.getAppArgs.take (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc).map
             (nodeRb R.ctx (derStk R.ctx u)))))
 
 section Run
 
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 open ConLeche (NestCtorNf ClassMajorRun ClassCtorRun)
 
 /-- **The model-free reading of the calls at a derived node** (`GenWalkDerSyn`, see the module
@@ -379,7 +381,7 @@ bvar-closedness and scoping), the generator and the table scoped (`hg`, `hTbl`, 
 theorem genWalkDerSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     (hwf : ConLeche.EnvWF env₁)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g)
     (hTbl : ∀ e ∈ R.st.ctorNfs.toList, ScB p.nP e.ty)
     (hcO : ConLeche.NestCtxOk R.ctx) (hcB : ConLeche.NestCtxB R.ctx)
@@ -387,17 +389,17 @@ theorem genWalkDerSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
     (hcont : ∀ c, c < out.length → (genCi R.g R.rd c).member = none →
       ConLeche.nestContainer R.ctx (genCi R.g R.rd c).ind =
         some ((genCi R.g R.rd c).nPc, (genCi R.g R.rd c).ctors))
-    {u : PosTree} (hok : PosNodeOk (pureOps .verified) env₁ R.ctx u)
+    {u : PosTree} (hok : PosNodeOk ops env₁ R.ctx u)
     (hsc : ProgScB R.ctx u.occ)
-    (hrec : ConLeche.FrameRec (pureOps .verified) env₁ R.ctx R.st.ctorNfs.toList u.anc
+    (hrec : ConLeche.FrameRec ops env₁ R.ctx R.st.ctorNfs.toList u.anc
       u.key.lvls u.key.ds u.grp) :
     GenWalkDerSyn R u := by
   intro c hc hNM j l r hr
-  have hwb : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w →
+  have hwb : ∀ d e w, ops.whnf env₁ d e = .ok w →
       e.looseBVarsBounded 0 = true → w.looseBVarsBounded 0 = true :=
-    fun d e w hw he => ConLeche.whnf_looseBVars hwf hw he
-  have hws : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w → Expr.WScoped d e →
-      Expr.WScoped d w := fun d e w hw he => ConLeche.whnf_WScoped hwf hw he
+    fun d e w hw he => ConLeche.whnf_looseBVars hwf (ConLeche.OpsW.pure hw) he
+  have hws : ∀ d e w, ops.whnf env₁ d e = .ok w → Expr.WScoped d e →
+      Expr.WScoped d w := fun d e w hw he => ConLeche.whnf_WScoped hwf (ConLeche.OpsW.pure hw) he
   -- the recursor's class and constructor
   obtain ⟨-, cls₀, cvG₀, rhss₀, M₀', nfs₀, -, hcl₀, -, -, hMs₀, ho₀, -, -, -⟩ := genOut_cls R hc
   obtain ⟨hlenC, hallC⟩ := ConLeche.classesCtors_run R.hctors
@@ -621,7 +623,7 @@ theorem genWalkDerSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
         ErasedEqs (leaf'.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc)
           (w.getAppArgs.map (Expr.substFvars (derHi R.ctx u + r.1)
             (R.g.pre.length + x.nF) (derSubst R u c j))) ∧
-        ClassMatches envC p (p.formers.map (·.type)) (genCi R.g R.rd (genRecIdx R.rd r.2.1))
+        ClassMatches ops envC p (p.formers.map (·.type)) (genCi R.g R.rd (genRecIdx R.rd r.2.1))
           lv P) := by
     intro bs w ty i N lv P hnde hfn hlt hF hsi
     subst hnde

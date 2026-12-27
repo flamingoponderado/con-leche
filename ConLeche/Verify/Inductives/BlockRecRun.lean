@@ -19,7 +19,7 @@ record `RecStage` hands it out per recursor (`tyGen`).
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {ops : CheckerOps CheckM}
 
 local syntax "close_throw" term : tactic
 local macro_rules
@@ -41,7 +41,7 @@ stream's type, as declared: `checkConstantVal_checked`) or `classConstOk`
 `classConstOk_inv`).  `cv0` is the constant checked, `cv` the stored
 one: the name guards, the stored type closed, its levels declared, its
 constants resolved, its inference sorted. -/
-structure ConstChecked (mode : CheckMode) (env : Env) (cv0 cv : ConstantVal) :
+structure ConstChecked (ops : CheckerOps CheckM) (env : Env) (cv0 cv : ConstantVal) :
     Prop where
   name : cv.name = cv0.name
   lps : cv.levelParams = cv0.levelParams
@@ -51,8 +51,8 @@ structure ConstChecked (mode : CheckMode) (env : Env) (cv0 cv : ConstantVal) :
   noFvar : cv.type.hasFvar = false
   lpsDef : cv.type.allLevelParamsDefined cv.levelParams = true
   resolves : cv.type.constsResolve env = true
-  sorted : ∃ stype u, inferTypeCore mode false env 0 cv.type = .ok stype ∧
-    ensureSortCore mode false env 0 stype = .ok u
+  sorted : ∃ stype u, ops.inferType env 0 cv.type = .ok stype ∧
+    ops.ensureSort env 0 stype = .ok u
 
 /-- **Stage (b) at ONE recursor, at ANY major**: the checked constant,
 the prefix and the major's position, the recursor type's openers.  (The record carried the
@@ -61,7 +61,7 @@ no proof read them, and an operations record other than the kernel's own has no 
 piece of the generated type: fork `ops-sound`, second pilot.)  A nested block's auxiliary
 recursor (an OUTSIDE major, a container) has it with `nIdx` the
 container's index count. -/
-structure RecTyGen (mode : CheckMode) (env : Env) (p : BlockShape)
+structure RecTyGen (ops : CheckerOps CheckM) (env : Env) (p : BlockShape)
     (nested : Bool) (ri : Nat) (rc : RecShape) (cvRi : ConstantVal) (nIdx : Nat) (u : Level) :
     Type where
   fvs : List Expr
@@ -71,7 +71,7 @@ structure RecTyGen (mode : CheckMode) (env : Env) (p : BlockShape)
   one under the record's name and level parameters -/
   cv0 : ConstantVal
   hcv0 : cv0.name = rc.cvR.name ∧ cv0.levelParams = rc.cvR.levelParams
-  hcv : ConstChecked mode env cv0 cvRi
+  hcv : ConstChecked ops env cv0 cvRi
   hroom : p.nP ≤ p.rulePrefixAt ri
   hmI' : p.majorIdxAt ri = p.rulePrefixAt ri + nIdx
   hopen : openPisAtFvars (p.majorIdxAt ri + 1) cvRi.type 0 = some (fvs, concl)
@@ -82,16 +82,16 @@ namespace RecTyGen
 variable {env : Env} {p : BlockShape} {nested : Bool}
   {ri : Nat} {rc : RecShape} {cvRi : ConstantVal} {nIdx : Nat} {u : Level}
 
-theorem nP_le (E : RecTyGen mode env p nested ri rc cvRi nIdx u) :
+theorem nP_le (E : RecTyGen ops env p nested ri rc cvRi nIdx u) :
     p.nP ≤ p.rulePrefixAt ri := E.hroom
 
-theorem mI_eq (E : RecTyGen mode env p nested ri rc cvRi nIdx u) :
+theorem mI_eq (E : RecTyGen ops env p nested ri rc cvRi nIdx u) :
     p.majorIdxAt ri = p.rulePrefixAt ri + nIdx := E.hmI'
 
-theorem name_eq (E : RecTyGen mode env p nested ri rc cvRi nIdx u) :
+theorem name_eq (E : RecTyGen ops env p nested ri rc cvRi nIdx u) :
     cvRi.name = rc.cvR.name := E.hcv.name.trans E.hcv0.1
 
-theorem lps_eq (E : RecTyGen mode env p nested ri rc cvRi nIdx u) :
+theorem lps_eq (E : RecTyGen ops env p nested ri rc cvRi nIdx u) :
     cvRi.levelParams = rc.cvR.levelParams := E.hcv.lps.trans E.hcv0.2
 
 end RecTyGen

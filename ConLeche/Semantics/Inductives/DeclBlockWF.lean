@@ -35,6 +35,8 @@ open ConLeche (Env Expr Name Level ConstantVal ConstantInfo ProjTable BlockShape
   blockTables checkBlockTables checkBlockRec streamRecsCheck blockNestCtx checkBlockClasses
   checkStructProjTable structProjBodies)
 
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM}
+
 /-- **The recursors' stage keeps well-formedness**: the stream's recursors, checked against the
 generated ones at the constructors' environment `envC`. -/
 theorem declBlockRun_recsWF {env₁ envC : Env} (henvC : EnvWF envC) {p₁ : BlockShape}
@@ -42,14 +44,14 @@ theorem declBlockRun_recsWF {env₁ envC : Env} (henvC : EnvWF envC) {p₁ : Blo
     {rd : ClassRead} {Ms : List TargetMajor} {tbl : List ConLeche.NestCtorNf}
     {out : List (ConstantVal × TargetMajor × List Expr)}
     (hctx : blockNestCtx (m := ConLeche.CheckM) p₁ env₁.find? = .ok (ctx, holes))
-    (hcls : checkBlockClasses (pureOps .verified) (mkFEnv env₁) p₁ ctx.params = .ok (rd, Ms))
-    (hRec : checkBlockRec (m := ConLeche.CheckM) (pureOps .verified) envC p₁ nestedBit
+    (hcls : checkBlockClasses ops (mkFEnv env₁) p₁ ctx.params = .ok (rd, Ms))
+    (hRec : checkBlockRec (m := ConLeche.CheckM) ops envC p₁ nestedBit
       ctx.params tbl rd Ms block = .ok out)
-    (hS : streamRecsCheck (m := ConLeche.CheckM) (pureOps .verified)
+    (hS : streamRecsCheck (m := ConLeche.CheckM) ops
       (mkFEnv (ConLeche.consBlockRecsBare p₁ 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC))
       p₁.recs (p₁.ruleOut out) = .ok ()) :
     EnvWF (consBlockRecsT p₁ 0 (ConLeche.streamRecs p₁.recs out) envC) := by
-  have hRec' : ConLeche.genRecCheck (pureOps .verified) (mkFEnv envC) p₁
+  have hRec' : ConLeche.genRecCheck ops (mkFEnv envC) p₁
       nestedBit ctx.params tbl rd Ms block = .ok out := hRec
   -- one parameter variable per parameter
   have hpl : ctx.params.length = p₁.nP := by
@@ -76,7 +78,7 @@ reduction (`MemberAt`) establishes. -/
 theorem declBlockRun_envWF {env env₂ : Env} {block : List ConstantInfo}
     {p₀ : BlockShape} (henv : EnvWF env)
     (hdecl : ∀ ms ∈ p₀.members, ConLeche.MemberDeclaredWF env ms)
-    (h : DeclBlockRun env block p₀ env₂) : EnvWF env₂ := by
+    (h : DeclBlockRun ops env block p₀ env₂) : EnvWF env₂ := by
   obtain ⟨-, -, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms, kinds, nfs, pos, st, isorts, out,
     Q, hInd, hCtors, hctx, hcls, -, -, -, -, hRec, -, hS, -, hTbl, rfl⟩ := h
   have henv₁ := (ConLeche.direct_block_inds_wf henv hdecl hInd).1
@@ -91,7 +93,7 @@ theorem declBlockRun_envWF {env env₂ : Env} {block : List ConstantInfo}
 
 /-- **A block's run keeps well-formedness.** -/
 theorem blockRun_envWF {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (henv : EnvWF env) (h : BlockRun env block p₀ env₂) : EnvWF env₂ := by
+    (henv : EnvWF env) (h : BlockRun ops env block p₀ env₂) : EnvWF env₂ := by
   obtain ⟨ms, -, hall, -, hR⟩ := h
   exact declBlockRun_envWF henv (fun m hm => (hall m hm).declaredWF) hR
 

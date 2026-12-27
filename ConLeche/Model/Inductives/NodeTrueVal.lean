@@ -2,6 +2,8 @@ module
 
 import ConLeche.Model.Inductives.TargetNodeTie
 import ConLeche.Model.Env.LfpFormer
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.TargetNodeList
 public import ConLeche.Verify.Inductives.PosKeyLeaves
 public import ConLeche.Model.Inductives.ContHoleTy
@@ -43,6 +45,8 @@ open ConLeche (Env Expr Name Level NestCtx NestHole ρ₀)
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- **Below the frames the stack does not matter.** -/
 theorem nodeValS_below (M : Name → List Nat → V) (ψ : Name → Nat) (ctx : NestCtx)
@@ -162,8 +166,8 @@ theorem stackLeaf_bounded {M₀ Mv : Name → List Nat → V} {ψ : Name → Nat
     (henv : ConLeche.EnvWF env) {ctx : NestCtx} (hfind : ∀ n, ctx.find? n = env.find? n)
     {prog : List NestHole} {xs : List V}
     (hbase : StackBasePlaced M₀ Mv ψ ctx xs)
-    (hS : ConLeche.StackOk (pureOps .verified) env ctx prog) {l : Nat × Expr}
-    (hl : ConLeche.StackLeaf (pureOps .verified) env ctx prog l) :
+    (hS : ConLeche.StackOk ops env ctx prog) {l : Nat × Expr}
+    (hl : ConLeche.StackLeaf ops env ctx prog l) :
     l.2.looseBVarsBounded 0 = true := by
   rcases hl with ⟨hs, hhs, a, ha, hla⟩ | ⟨j, hk, hj, -, nI, hnI⟩
   · exact (hbase hs hhs a ha).2.1 l hla
@@ -171,7 +175,7 @@ theorem stackLeaf_bounded {M₀ Mv : Name → List Nat → V} {ψ : Name → Nat
     obtain ⟨cvC, capsC, tyC, hfC, hfam, hF⟩ := ConLeche.nestInstType_inv hnI
     have hwfc := henv.consts _ (ConLeche.Env.find?_mem (by rw [← hfind]; exact hfC))
     have hbT : tyC.looseBVarsBounded 0 = true :=
-      ConLeche.familyTelescope_bounded (fun d e w hw he => ConLeche.whnf_looseBVars henv hw he)
+      ConLeche.familyTelescope_bounded (fun d e w hw he => ConLeche.whnf_looseBVars henv (ConLeche.OpsW.pure hw) he)
         hfam hwfc.2.2.2.1
     exact ConLeche.looseBVarsBounded_instPisWith
       (fun x hx' => ConLeche.Expr.bvarB_le (Nat.le_of_eq (hx x hx').2.1))
@@ -189,24 +193,24 @@ theorem stackPlacedS_gen {envW : Env} (henvW : ConLeche.EnvWF envW) {ctx : NestC
     (hfindW : ∀ n, ctx.find? n = envW.find? n)
     (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) {Mt Mv : Name → List Nat → V}
     {ψ : Name → Nat} {prog : List NestHole} {xs : List V} (hsc : ConLeche.ProgScB ctx prog)
-    (hS : ConLeche.StackOk (pureOps .verified) envW ctx prog)
+    (hS : ConLeche.StackOk ops envW ctx prog)
     (hbase : StackBasePlaced Mt Mv ψ ctx xs)
     (hcon : ∀ hk ∈ prog, Mv hk.key.cname = Mt hk.key.cname)
     (hdsM : ∀ hk ∈ prog, ∀ x ∈ hk.key.ds, ∀ σ : Nat → V,
       eval Mv ψ σ ρ₀ x = eval Mt ψ σ ρ₀ x)
     (hhole : ∀ (j : Nat) (hk : NestHole), prog.reverse[j]? = some hk → ∀ nI cty,
-      ConLeche.nestInstType (m := ConLeche.CheckM) ctx (pureOps .verified) envW hk.base hk.key
+      ConLeche.nestInstType (m := ConLeche.CheckM) ctx ops envW hk.base hk.key
         = .ok (nI, cty) →
-      ConLeche.familyKeyCheck (pureOps .verified) envW ctx.find? hk.base hk.key.cname
+      ConLeche.familyKeyCheck ops envW ctx.find? hk.base hk.key.cname
         hk.key.lvls hk.key.ds = .ok () →
       (∀ x ∈ hk.key.ds, Frame hk.base x) → ∀ σ : Nat → V,
       (∀ x ∈ hk.key.ds, FvarsOk Mt ψ σ x) →
       appList (eval Mt ψ σ ρ₀ (.const hk.key.cname hk.key.lvls))
           (hk.key.ds.map (eval Mt ψ σ ρ₀)) ∈ˢ eval Mt ψ σ ρ₀ cty ∧
         WellDenotedTy Mt ψ σ ρ₀ cty) :
-    StackPlaced Mt Mv ψ (pureOps .verified) envW ctx prog xs := by
+    StackPlaced Mt Mv ψ ops envW ctx prog xs := by
   generalize hσ : nodeVal Mv ψ ctx prog xs = σ
-  have key : ∀ n, ∀ l, ConLeche.StackLeaf (pureOps .verified) envW ctx prog l → l.1 < n →
+  have key : ∀ n, ∀ l, ConLeche.StackLeaf ops envW ctx prog l → l.1 < n →
       σ l.1 ∈ˢ eval Mt ψ σ ρ₀ l.2 ∧ WellDenotedTy Mt ψ σ ρ₀ l.2 := by
     intro n
     induction n with
@@ -243,16 +247,16 @@ theorem stackPlacedS_gen {envW : Env} (henvW : ConLeche.EnvWF envW) {ctx : NestC
 
 /-- **The frame stack's leaves are placed at its true valuation**, the stack checked at the
 walk model's own environment (`stackPlacedS_gen` at `frameHole_mem`). -/
-theorem stackPlacedS_of {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem stackPlacedS_of {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     {ctx : NestCtx} (hfind : ∀ n, ctx.find? n = env.find? n)
     (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) {Mv : Name → List Nat → V}
     {ψ : Name → Nat} {prog : List NestHole} {xs : List V} (hsc : ConLeche.ProgScB ctx prog)
-    (hS : ConLeche.StackOk (pureOps .verified) env ctx prog)
+    (hS : ConLeche.StackOk ops env ctx prog)
     (hbase : StackBasePlaced m.M Mv ψ ctx xs)
     (hcon : ∀ hk ∈ prog, Mv hk.key.cname = m.M hk.key.cname)
     (hdsM : ∀ hk ∈ prog, ∀ x ∈ hk.key.ds, ∀ σ : Nat → V,
       eval Mv ψ σ ρ₀ x = eval m.M ψ σ ρ₀ x) :
-    StackPlaced m.M Mv ψ (pureOps .verified) env ctx prog xs :=
+    StackPlaced m.M Mv ψ ops env ctx prog xs :=
   stackPlacedS_gen m.wf hfind hpar hsc hS hbase hcon hdsM
     fun _ _ _ _ _ hnI hkty hfr _ hσ =>
       let h := frameHole_mem m hoff hfind hnI hkty hfr hσ

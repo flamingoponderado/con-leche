@@ -1,6 +1,8 @@
 module
 
 import ConLeche.Model.Inductives.NodeMonoRun
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.NodePlacedRun
 public import ConLeche.Model.Inductives.GenWalkDomOutRun
 import ConLeche.Model.Inductives.StackHolePt
@@ -46,6 +48,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape TargetMaj
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {isRec : Bool}
   {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
@@ -57,10 +61,11 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
 /-- **A model of the formers' environment agreeing with the constructors' model on it**: the
 formers valued by their true leaves (`blockFormers_real`), which the constructors' model holds at
 the members' names. -/
-theorem blockFormers_agreeC (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem blockFormers_agreeC (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M]
+    (hoff : OpsAt ops env m.M)
     (hcov : LfpCover m [])
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup) (isorts : List (List Level)) {envC : Env}
@@ -68,9 +73,10 @@ theorem blockFormers_agreeC (m : EnvModel V env) (hoff : OffBase env m.M)
     (hformC : ∀ c, c < p₁.k →
       mC.M (blkMem p₁ c).cvT.name = (BlockData.ofRun m.M p₁ isorts).formerLeaf c) :
     ∃ m₁ : EnvModel V env₁, AgreeOn env₁ m₁.M mC.M ∧ m₁.lfpBlocks = m.lfpBlocks ∧
-      OffBase env₁ m₁.M ∧ LfpCover m₁ p₁.memberNames := by
+      OpsAt ops env₁ m₁.M ∧ LfpCover m₁ p₁.memberNames := by
   obtain ⟨m₁, hag, hL, hoff₁, hcov₁, hval⟩ :=
     blockFormers_real m hoff hcov hInd hAt hlps hresM hnd isorts
+  replace hoff₁ : OpsAt ops env₁ m₁.M := opsAt m₁ hag hoff₁
   refine ⟨m₁, fun n hn => ?_, hL, hoff₁, hcov₁⟩
   have hnd₁ : p₁.memberNames.Nodup := by rw [(blockInds_keeps hInd).2.2.2.1]; exact hnd
   cases hc : p₁.memberNames.contains n with
@@ -107,9 +113,9 @@ theorem fvarsOk_congr_M {env : Env} {M M' : Name → List Nat → V} (hM : Agree
 /-- The `frame` rule's head container and key checks, inverted. -/
 theorem posD_frame_key {env : Env} {ctx : NestCtx} {prog : List NestHole} {us : List Level}
     {ds : List Expr} {grp : List (Name × Expr)} {ts : List PosTree}
-    (h : ConLeche.PosD (pureOps .verified) env ctx (.frame prog us ds grp) ts) :
+    (h : ConLeche.PosD ops env ctx (.frame prog us ds grp) ts) :
     (∃ L, ConLeche.nestContainer ctx (grp.headD default).1 = some (ds.length, L)) ∧
-    ∀ p ∈ grp, ConLeche.familyKeyCheck (pureOps .verified) env ctx.find? (ctx.hiAt prog.length)
+    ∀ p ∈ grp, ConLeche.familyKeyCheck ops env ctx.find? (ctx.hiAt prog.length)
       p.1 us ds = .ok () := by
   cases h with
   | frame _ _ hhdC _ _ _ _ _ hkty _ => exact ⟨hhdC, hkty⟩
@@ -129,8 +135,8 @@ theorem nodeBridgeS_of {envC : Env} {m₁ : EnvModel V env₁} {mC : EnvModel V 
     (hbase : ∀ hs, ConLeche.nestHoles ctx = some hs → ∀ a ∈ ctx.params ++ hs,
       ∀ l ∈ a.fvarLeaves, ConLeche.Verify.Res env₁ l.2 ∧ l.2.looseBVarsBounded 0 = true)
     (DB : LfpDatum V) {ns : List PosTree} (ψ : Name → Nat)
-    (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ ctx t)
-    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk (pureOps .verified) env₁ ctx t) :
+    (hok : ∀ t ∈ ns, PosNodeOk ops env₁ ctx t)
+    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk ops env₁ ctx t) :
     ∀ b, 0 < b → b ≤ ns.length → NodeBridge m₁ mC ctx DB ns ψ b := by
   intro b hb0 hbl
   have ht := getD_mem_of_lt hb0 hbl
@@ -192,8 +198,7 @@ theorem nodeBridgeS_of {envC : Env} {m₁ : EnvModel V env₁} {mC : EnvModel V 
     rw [hqC] at hk
     obtain ⟨_, _, hsp⟩ := familyKeyCheck_inv (by rw [hfind]; exact hf) hk
     intro a ha
-    obtain ⟨ta, hta⟩ := CertsF.infer (checkSpineAt_certs hsp) a ha
-    exact res_of_rnf (Infer.rnf hta rfl) fun l hl => (hres a ha l hl).1
+    exact ConLeche.OpsW.spine_res hsp (fun a ha l hl => (hres a ha l hl).1) a ha
   refine
     { hD := hnl ▸ hDs₁
       head := hhead
@@ -221,7 +226,7 @@ theorem stackKey_res (hS₁ : ConLeche.Verify.StoredFacts env₁)
     (hfind : ∀ n, ctx.find? n = env₁.find? n)
     (hbase : ∀ hs, ConLeche.nestHoles ctx = some hs → ∀ a ∈ ctx.params ++ hs,
       ∀ l ∈ a.fvarLeaves, ConLeche.Verify.Res env₁ l.2 ∧ l.2.looseBVarsBounded 0 = true)
-    {prog : List NestHole} (hS : ConLeche.StackOk (pureOps .verified) env₁ ctx prog) :
+    {prog : List NestHole} (hS : ConLeche.StackOk ops env₁ ctx prog) :
     ∀ hk ∈ prog, (env₁.find? hk.key.cname).isSome = true ∧
       ∀ x ∈ hk.key.ds, ConLeche.Verify.Res env₁ x := by
   intro hk hkm
@@ -230,22 +235,21 @@ theorem stackKey_res (hS₁ : ConLeche.Verify.StoredFacts env₁)
   obtain ⟨cvC, capsC, tyC, hfC0, -, -⟩ := ConLeche.nestInstType_inv hnI
   refine ⟨by rw [← hfind, hfC0]; rfl, fun a ha => ?_⟩
   obtain ⟨_, _, hsp⟩ := familyKeyCheck_inv hfC0 hkty
-  obtain ⟨ta, hta⟩ := CertsF.infer (checkSpineAt_certs hsp) a ha
-  exact res_of_rnf (Infer.rnf hta rfl) fun l hl =>
-    (stackLeaf_good hS₁ (funext hfind) hbase hS l ((hds a ha).2.2 l hl)).1
+  exact ConLeche.OpsW.spine_res hsp (fun a ha l hl =>
+    (stackLeaf_good hS₁ (funext hfind) hbase hS l ((hds a ha).2.2 l hl)).1) a ha
 
 /-- **The stack's leaves placed at its true valuation, their types read in the walk's model**
 (`stackPlacedS_of` at `m₁`, the hole values in `mC`, the two models agreeing on the walk's
 environment). -/
-theorem stackPlacedS_walk (hoff₁ : OffBase env₁ m₁.M) (hag : AgreeOn env₁ m₁.M mC.M)
+theorem stackPlacedS_walk (hoff₁ : OpsAt ops env₁ m₁.M) (hag : AgreeOn env₁ m₁.M mC.M)
     (hS₁ : ConLeche.Verify.StoredFacts env₁) (hfind : ∀ n, ctx.find? n = env₁.find? n)
     (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x)
     (hbase : ∀ hs, ConLeche.nestHoles ctx = some hs → ∀ a ∈ ctx.params ++ hs,
       ∀ l ∈ a.fvarLeaves, ConLeche.Verify.Res env₁ l.2 ∧ l.2.looseBVarsBounded 0 = true)
     {ψ : Name → Nat} {xs : List V} (hbaseC : StackBasePlaced mC.M mC.M ψ ctx xs)
     {prog : List NestHole} (hsc : ConLeche.ProgScB ctx prog)
-    (hS : ConLeche.StackOk (pureOps .verified) env₁ ctx prog) :
-    StackPlaced m₁.M mC.M ψ (pureOps .verified) env₁ ctx prog xs := by
+    (hS : ConLeche.StackOk ops env₁ ctx prog) :
+    StackPlaced m₁.M mC.M ψ ops env₁ ctx prog xs := by
   have hR := stackKey_res hS₁ hfind hbase hS
   refine stackPlacedS_of m₁ hoff₁ hfind hpar hsc hS (fun hs hhs x hx => ?_)
     (fun hk hk' => (hag _ (hR hk hk').1).symm)
@@ -256,14 +260,14 @@ theorem stackPlacedS_walk (hoff₁ : OffBase env₁ m₁.M) (hag : AgreeOn env�
 /-- **The stack's holes never hold the point above `Prop`** (`hptT`'s form), from the member
 holes' (`hmem`): a frame hole is its container applied to its key at the true valuation
 (`nodeValS_frame`), read in the walk's model, where `stackHole_ptFree` applies. -/
-theorem stack_ptFree (hoff₁ : OffBase env₁ m₁.M) (hcov : ContCover m₁ ctx)
+theorem stack_ptFree (hoff₁ : OpsAt ops env₁ m₁.M) (hcov : ContCover m₁ ctx)
     (hag : AgreeOn env₁ m₁.M mC.M) (hS₁ : ConLeche.Verify.StoredFacts env₁)
     (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x)
     (hbase : ∀ hs, ConLeche.nestHoles ctx = some hs → ∀ a ∈ ctx.params ++ hs,
       ∀ l ∈ a.fvarLeaves, ConLeche.Verify.Res env₁ l.2 ∧ l.2.looseBVarsBounded 0 = true)
     {ψ : Name → Nat} {xs : List V} {prog : List NestHole} (hsc : ConLeche.ProgScB ctx prog)
-    (hS : ConLeche.StackOk (pureOps .verified) env₁ ctx prog)
-    (hP : StackPlaced m₁.M mC.M ψ (pureOps .verified) env₁ ctx prog xs)
+    (hS : ConLeche.StackOk ops env₁ ctx prog)
+    (hP : StackPlaced m₁.M mC.M ψ ops env₁ ctx prog xs)
     (hmem : ∀ t, t < ctx.names.length → ∀ vs : List V, vs.length = ctx.nIdxs.getD t 0 →
       ¬ (pt : V) ∈ˢ appList (nodeVal mC.M ψ ctx prog xs (ctx.nP + t)) vs)
     (hw : ctx.sort.eval ψ ≠ 0) :
@@ -294,11 +298,11 @@ theorem inGrpS_of_frame {m₁ : EnvModel V env₁} {ctx : NestCtx} (hcov : ContC
     (hhead : ∃ mm, mm < D.k ∧ D.member mm = (grp.headD default).1)
     (hul : us.length = D.lps.length) (hlenP : ds.length = D.nP)
     (hkey : KeyArgsOk ds (ctx.hiAt prog.length))
-    (hfr : ConLeche.PosD (pureOps .verified) env₁ ctx (.frame prog us ds grp) ts) :
+    (hfr : ConLeche.PosD ops env₁ ctx (.frame prog us ds grp) ts) :
     ∀ c, c < D.N → InGrp D grp c := by
   cases hfr with
   | frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk =>
-  have F : FrameAt m₁ ctx prog us ds grp D :=
+  have F : FrameAt ops m₁ ctx prog us ds grp D :=
     ⟨hcov, hD, hhead, hul, hlenP, hkey, hnd, hinst, hgrp, hkty⟩
   intro c hc
   have hk : c < D.k := by rw [← (hcov.block D hD).wid]; exact hc
@@ -314,12 +318,12 @@ variable {isorts : List (List Level)}
 prefix, a member hole's true value is its hole value at the block's carrier
 (`nodeValS_member_holeVal`), whose items are pairs (`holeVal_carrier_ptFree`). -/
 theorem genRun_memberHole_ptFree (m : EnvModel V env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     {envC : Env} (mC : EnvModel V envC) (hagC : AgreeOn env m.M mC.M)
     (hDB : (BlockData.ofRun m.M p₁ isorts).toLfp ∈ mC.lfpBlocks)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out)
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g) (ψ : Name → Nat) {xs : List V}
     (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs) (hw : R.ctx.sort.eval ψ ≠ 0)
     (prog : List NestHole) :
@@ -359,16 +363,16 @@ theorem genRun_memberHole_ptFree (m : EnvModel V env)
 /-- **The run's facts the walk's model reads** (the shared setup of `nodeBridgeS_run` and
 `nodeMonoTyS_run`). -/
 theorem genRun_walkFacts (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (m₁ : EnvModel V env₁)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out) :
     ConLeche.ClassGenScoped R.g ∧ ConLeche.Verify.StoredFacts env₁ ∧
       (∀ n, R.ctx.find? n = env₁.find? n) ∧ R.ctx.names = p₁.memberNames ∧
@@ -388,23 +392,23 @@ theorem genRun_walkFacts (hN : NatFacts env)
 docstring): at a model `m₁` of the formers' environment agreeing with `mC` on it, recording the
 pre-block blocks (`blockFormers_agreeC`). -/
 theorem nodeBridgeS_run (m : EnvModel V env) (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (hLC : mC.lfpBlocks = (BlockData.ofRun m.M p₁ isorts).toLfp :: m.lfpBlocks)
     (hcovC : LfpCover mC [])
     (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env₁ m₁.M mC.M) (hL₁ : m₁.lfpBlocks = m.lfpBlocks)
     (hcov₁ : LfpCover m₁ p₁.memberNames)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (ψ : Name → Nat) {ns : List PosTree}
-    (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t)
-    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk (pureOps .verified) env₁ R.ctx t) :
+    (hok : ∀ t ∈ ns, PosNodeOk ops env₁ R.ctx t)
+    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk ops env₁ R.ctx t) :
     ∀ b, 0 < b → b ≤ ns.length →
       NodeBridge m₁ mC R.ctx (BlockData.ofRun m.M p₁ isorts).toLfp ns ψ b := by
   obtain ⟨-, hS₁, hfind, hnames, hfindC, hbase⟩ :=
@@ -420,26 +424,26 @@ theorem nodeBridgeS_run (m : EnvModel V env) (hN : NatFacts env)
 /-- **THE LISTED NODES' MONOTONICITY AT THE RUN** (see the module docstring): at every fit of
 the generator's prefix, every live derived node of a node list of walk nodes is monotone at the
 typed valuations. -/
-theorem nodeMonoTyS_run (m : EnvModel V env) (hoff : OffBase env m.M) (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+theorem nodeMonoTyS_run (m : EnvModel V env) (hoff : OpsAt ops env m.M) (hN : NatFacts env)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (hagC : AgreeOn env m.M mC.M)
     (hLC : mC.lfpBlocks = (BlockData.ofRun m.M p₁ isorts).toLfp :: m.lfpBlocks)
     (hcovC : LfpCover mC [])
     (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env₁ m₁.M mC.M) (hL₁ : m₁.lfpBlocks = m.lfpBlocks)
-    (hoff₁ : OffBase env₁ m₁.M) (hcov₁ : LfpCover m₁ p₁.memberNames)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (hoff₁ : OpsAt ops env₁ m₁.M) (hcov₁ : LfpCover m₁ p₁.memberNames)
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (ψ : Name → Nat) {xs : List V} (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs)
     {ns : List PosTree}
-    (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t)
-    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk (pureOps .verified) env₁ R.ctx t)
+    (hok : ∀ t ∈ ns, PosNodeOk ops env₁ R.ctx t)
+    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk ops env₁ R.ctx t)
     (hF : NodeListFacts mC R.ctx ns) :
     ∀ b, 0 < b → b < ns.length + 1 →
       nlLive mC R.ctx (BlockData.ofRun m.M p₁ isorts).toLfp R.g.nP ns ψ xs b →

@@ -148,11 +148,11 @@ theorem targetRecPins_grouping {q : BlockShape} {block : List ConstantInfo}
   all_goals simp_all
 
 /-- The generated family carries the records' names, in order. -/
-theorem genRecCheck_out_names {mode : CheckMode} {fe : FEnv} {p : BlockShape}
+theorem genRecCheck_out_names {ops : CheckerOps CheckM} {fe : FEnv} {p : BlockShape}
     {nestedBit : Bool} {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
     {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) fe p nestedBit params tbl rd Ms₀
+    (h : genRecCheck ops fe p nestedBit params tbl rd Ms₀
       block = .ok out) :
     out.map (·.1.name) = p.recs.map (·.cvR.name) := by
   obtain ⟨R⟩ := genRecCheck_run h
@@ -193,7 +193,7 @@ recursors (`blockConstants_names`).  `BlockRun` runs its stages at the reduced m
 declared formers, names and constructors are `p₀`'s (`reduceMembers_inv`). -/
 theorem blockRun_fresh {env env' : Env} {block : List ConstantInfo}
     {p₀ : BlockShape} (hd : ∀ m ∈ p₀.members, m.declared = m.cvT)
-    (h : BlockRun env block p₀ env') :
+    (h : BlockRun (pureOps .verified) env block p₀ env') :
     FreshNames env ((blockConstants p₀).map (·.name)) := by
   obtain ⟨ms, hms, hAt, -, hndC, hndM, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms,
     kinds, nfs, pos, st, isorts, out, -, hInd, hCtors, -, -, -, -, -, -, hRec, -, -, -, -, -⟩ := h

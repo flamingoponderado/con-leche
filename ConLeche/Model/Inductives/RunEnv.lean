@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Cover
 public import ConLeche.Verify.EnvExt
 
@@ -23,6 +24,8 @@ open ConLeche (Env Expr Name ConstantVal ConstantInfo IndCaps pureOps)
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- **A family's telescope, as any run reads it** (its declared type where no run reaches one). -/
 noncomputable def readTelescope (env : Env) (cv : ConstantVal) (caps : IndCaps) : Expr :=
@@ -31,10 +34,10 @@ noncomputable def readTelescope (env : Env) (cv : ConstantVal) (caps : IndCaps) 
   | .error _ => cv.type
 
 theorem readTelescope_eq {env : Env} {cv : ConstantVal} {caps : IndCaps} {ty : Expr}
-    (h : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok ty) :
+    (h : ConLeche.familyTelescope ops env cv caps = .ok ty) :
     readTelescope env cv caps = ty := by
   unfold readTelescope
-  rw [h]
+  rw [← ConLeche.OpsW.familyTelescope_eq (ops := ops), h]
 
 /-- The tables on the old names across added constants and no table. -/
 theorem findTable_of_added {env env₂ : Env} {new : List ConstantInfo}
@@ -50,8 +53,9 @@ theorem findTable_of_added {env env₂ : Env} {new : List ConstantInfo}
 /-- A family's telescope reads alike at an extension. -/
 theorem familyTelescope_ext {env₁ env₂ : Env} (hx : EnvExt env₁ env₂) {cv : ConstantVal}
     (caps : IndCaps) (hr : cv.type.constsResolve env₁ = true) :
-    ConLeche.familyTelescope (pureOps .verified) env₂ cv caps
-      = ConLeche.familyTelescope (pureOps .verified) env₁ cv caps := by
+    ConLeche.familyTelescope ops env₂ cv caps
+      = ConLeche.familyTelescope ops env₁ cv caps := by
+  rw [ConLeche.OpsW.familyTelescope_eq (env := env₂), ConLeche.OpsW.familyTelescope_eq (env := env₁)]
   unfold ConLeche.familyTelescope ConLeche.reducedFormer
   rw [whnfTelescope_ext hx _ 0 hr]
 

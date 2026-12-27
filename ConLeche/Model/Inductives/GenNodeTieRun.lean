@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenNodeListRun
 public import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.Inductives.GenParamsLive
@@ -62,6 +64,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape TargetMaj
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 section Run
 
@@ -71,7 +75,7 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : ConLeche.NestSta
 omit [SetTheory V] in
 /-- **Every class's prefix openers are the canonical parameters** (or none, off the classes). -/
 theorem genRun_cls_pfvs
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out) (k : Nat) :
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out) (k : Nat) :
     (R.g.cls.getD k default).pfvs = R.ctx.params ∨ (R.g.cls.getD k default).pfvs = [] := by
   rw [List.getD_eq_getElem?_getD]
   cases hM : R.g.cls[k]? with
@@ -84,7 +88,7 @@ omit [SetTheory V] in
 /-- **The canonical parameters' leaves are canonical parameters** (the first former's type is
 closed). -/
 theorem genRun_params_leaves
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hT : ∀ cv ∈ pp.formers, ConLeche.ScB 0 cv.type) :
     ∀ x ∈ R.ctx.params, ∀ l ∈ x.fvarLeaves, Expr.fvar l.1 l.2 ∈ R.ctx.params := by
   obtain ⟨cvTa0, rest, h0, hop, -, -⟩ := ConLeche.genRun_ctx R
@@ -97,8 +101,8 @@ theorem genRun_params_leaves
 
 /-- **`nodeFrameTieS_of`'s `hpre` at the run** (see the module docstring), at every class. -/
 theorem genRun_tiePre
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ConLeche.ClassGenScoped R.g)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModel V envC) (hoff : OpsAt ops envC mC.M) (hg : ConLeche.ClassGenScoped R.g)
     (hT : ∀ cv ∈ pp.formers, ConLeche.ScB 0 cv.type) {c₀ : Nat} (hc₀ : c₀ < out.length)
     (ψ : Name → Nat) {xs : List V} (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs)
     (k : Nat) :
@@ -157,9 +161,9 @@ variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
 /-- **`nodeFrameTieS_of`'s `hholes` at the block install**: the members' values at the block's
 own levels, each in its closed graded former type (the stored declared former, `const_ty`, whose
 value is the former type's, `blockFormers_hmem`). -/
-theorem genRun_tieHoles (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+theorem genRun_tieHoles (m : EnvModel V env) (hoff : OpsAt ops env m.M)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) (hnd : p.memberNames.Nodup)
     {envC : Env} (mC : EnvModel V envC)
     (hext : ∀ n ci, env₁.find? n = some ci → envC.find? n = some ci)
@@ -224,22 +228,22 @@ variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool} {nb : Bool}
 /-- **THE FRAME TIE AT THE RUN, from the read-back key's fit** (`nodeFrameTieS_keyFit` with
 `genRun_tiePre` and `genRun_tieHoles`): at the run's classes (`genCls`), every fit of the
 generator's prefix telescope. -/
-theorem genRun_nodeFrameTie (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+theorem genRun_nodeFrameTie (m : EnvModel V env) (hoff : OpsAt ops env m.M)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) (hnd : p.memberNames.Nodup)
     {envC : Env} (mC : EnvModel V envC)
     (hext : ∀ n ci, env₁.find? n = some ci → envC.find? n = some ci)
-    (hagC : AgreeOn env m.M mC.M) (hoffC : OffBase envC mC.M)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out)
+    (hagC : AgreeOn env m.M mC.M) (hoffC : OpsAt ops envC mC.M)
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g) (hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type)
     (h0 : 0 < out.length) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} (ψ : Name → Nat) {xs : List V}
     (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs) {ctx : NestCtx} {ns : List PosTree}
-    (hkey : NodeKeyFit envC mC ctx p₁ (p₁.formers.map ConstantVal.type)
+    (hkey : NodeKeyFit ops envC mC ctx p₁ (p₁.formers.map ConstantVal.type)
       (genCls mC.M ψ R.g R.rd DB Dc mc cvc) (fun c => R.g.cls.getD (genClsOf R.rd c) default)
       ns ψ xs out.length) :
-    NodeFrameTie envC mC ctx p₁ (p₁.formers.map ConstantVal.type)
+    NodeFrameTie ops envC mC ctx p₁ (p₁.formers.map ConstantVal.type)
       (genCls mC.M ψ R.g R.rd DB Dc mc cvc) (fun c => R.g.cls.getD (genClsOf R.rd c) default)
       ns ψ xs out.length :=
   nodeFrameTieS_keyFit hoffC
@@ -262,28 +266,28 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
 
 /-- **An outside class's parameters fit its family telescope at the class's levels** (the class
 check's `familyKeyCheck` at the formers' environment moved to the constructors' environment and
-read on values by `certsF_sound`, the outside key's certificate route of `GenOutLive.lean`), a
+read on values (`OpsAt.sub`), the outside key's certificate route of `GenOutLive.lean`), a
 telescope of types (`teleTy_of_WD`). -/
-theorem genRun_classFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem genRun_classFamFit (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     (hcov : LfpCover m []) (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (hoffC : OffBase (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M)
+    (hoffC : OpsAt ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M)
     (hcovC : LfpCover mC []) (DB : LfpDatum V)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (ψ : Name → Nat) {xs : List V} (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs)
     {c : Nat} (hc : c < out.length) (hm : (genCi R.g R.rd c).member = none) :
     ∃ cv caps tyC,
       (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? (genCi R.g R.rd c).ind =
         some (.indInfo cv caps) ∧
-      ConLeche.familyTelescope (pureOps .verified)
+      ConLeche.familyTelescope ops
         (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) cv caps = .ok tyC ∧
       TeleTy (teleS mC.M ψ (genCi R.g R.rd c).ds.length
         (tyC.instantiateLevelParams cv.levelParams (genCi R.g R.rd c).lvls)) ∧
@@ -323,12 +327,11 @@ theorem genRun_classFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
   have hfI₁ := hfindI _ _ _ hfC
   obtain ⟨tyC, hfam₁, hsp₁⟩ := familyKeyCheck_inv hfI₁ hkey
   have hr : Res env₁ cv.type := (hS₁.wf.consts _ (ConLeche.Env.find?_mem hfI₁)).2.2.1
-  have hfamC : ConLeche.familyTelescope (pureOps .verified)
+  have hfamC : ConLeche.familyTelescope ops
       (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) cv caps = .ok tyC :=
     (familyTelescope_ext hx caps hr).trans hfam₁
   have hRT : Res env₁ (tyC.instantiateLevelParams cv.levelParams Mj.lvls) :=
     res_inst _ _ (familyTelescope_res hx₁ hr hfam₁)
-  have certs₁ := checkSpineAt_certs hsp₁
   -- the key's parameters: over the canonical parameters, resolving at the formers' environment
   have hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type := fun cv hcv => by
     obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
@@ -357,17 +360,11 @@ theorem genRun_classFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
       rw [hf]; rfl
     | false => rw [blockInds_find_off hInd hAt hc']; exact hn
   have hparR : ∀ x ∈ R.ctx.params, Res env₁ x := res_openPisAtFvars_fvs _ 0 hR0 hop
-  have hdsR : ∀ a ∈ Mj.ds, Res env₁ a := fun a ha => by
-    obtain ⟨ta, hta⟩ := CertsF.infer certs₁ a ha
-    refine res_of_rnf (Infer.rnf hta rfl) fun l hl => ?_
+  have hdsR : ∀ a ∈ Mj.ds, Res env₁ a := ConLeche.OpsW.spine_res hsp₁ fun a ha l hl => by
     have := hparR _ (hleaves a ha l hl)
     simpa [Res, Expr.constsResolve] using this
-  -- the key, at the constructors' environment
-  have hspC : ConLeche.checkSpineAt (pureOps .verified)
-      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁.nP
-      (tyC.instantiateLevelParams cv.levelParams Mj.lvls) Mj.ds = .ok () :=
-    (checkSpineAt_ext hx _ _ hRT hdsR).trans hsp₁
-  have certsC := checkSpineAt_certs hspC
+  -- the key, at the constructors' model
+  have certsC := hoffC.sub hx hRT hdsR hsp₁ ψ
   obtain ⟨-, hcl, hbcl, hST, hsem⟩ := familyInst mC hoffC hrec.hD hrec.hmm hfCm hfamC hul ψ
   -- the leaves of the key's parameters: the prefix's first binders
   obtain ⟨slotBs, hpreEq⟩ := ClassGen.pre_params hg
@@ -410,7 +407,7 @@ theorem genRun_classFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
     ⟨ConLeche.Expr.WScoped.of_not_hasFvar hcl, hbcl, fun l hl => by
       rw [hnl] at hl; exact absurd hl List.not_mem_nil⟩
   -- the certificates on values, at the prefix
-  obtain ⟨-, hpeel⟩ := Rules.certsF_sound mC (rulesInputsS_of mC hoffC ψ) certsC hfrT
+  obtain ⟨-, hpeel⟩ := certsC hfrT
     (fun a ha => ⟨(hdsS a ha).1, (hdsS a ha).2, fun l hl => (hleaf a ha l hl).2.2.2⟩)
     (setFs σ₀ 0 xs) (fun l hl => by rw [hnl] at hl; exact absurd hl List.not_mem_nil) hFv
     (hsem (setFs σ₀ 0 xs) ρ₀).1.1
@@ -451,7 +448,7 @@ the constructors' model, at the true valuation of the node's frame stack). -/
     (ns : List PosTree) (ψ : Name → Nat) (xs : List V) : Prop :=
   ∀ t ∈ ns, ∀ n ∈ t.grp.map (·.1), ∀ cv caps tyC,
     envC.find? n = some (.indInfo cv caps) →
-    ConLeche.familyTelescope (pureOps .verified) envC cv caps = .ok tyC →
+    ConLeche.familyTelescope (ConLeche.pureOps .verified) envC cv caps = .ok tyC →
     FitsS (teleS mC.M ψ t.key.ds.length (tyC.instantiateLevelParams cv.levelParams t.key.lvls))
       (nodeFr mC.M ψ ctx t xs)
 
@@ -465,26 +462,26 @@ shared telescope is the class's family telescope at the class's levels (`genRun_
 the node's at its own levels the same telescope (the class match's levels are equivalent, its
 parameter lists of one length), and the read-back key's value the key's at the true valuation
 (`eval_nodeRb`). -/
-theorem genRun_nodeKeyFit (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem genRun_nodeKeyFit (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     (hcov : LfpCover m []) (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (hoffC : OffBase (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M)
+    (hoffC : OpsAt ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M)
     (hcovC : LfpCover mC []) (DB : LfpDatum V) {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (ψ : Name → Nat) {xs : List V} (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs)
     {ctx : NestCtx} {formerTys : List Expr} {ns : List PosTree}
     (hF : NodeListFacts mC ctx ns)
     (hfam : NodeFamFit (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC ctx ns ψ xs) :
-    NodeKeyFit (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC ctx p₁ formerTys
+    NodeKeyFit ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC ctx p₁ formerTys
       (genCls mC.M ψ R.g R.rd DB Dc mc cvc) (fun c => R.g.cls.getD (genClsOf R.rd c) default)
       ns ψ xs out.length := by
   intro c hc t ht hNM _
@@ -494,7 +491,8 @@ theorem genRun_nodeKeyFit (m : EnvModel V env) (hoff : OffBase env m.M)
       hfit hc hm
   obtain ⟨hlv, hdefeq⟩ := ConLeche.targetClassMatch_true hmatch
   obtain ⟨hlen, -⟩ := ConLeche.targetParamsDefEq_true hdefeq
-  have hfitN := hfam t ht _ hgrp cv caps tyC hf hfamC
+  have hfitN := hfam t ht _ hgrp cv caps tyC hf
+    (ConLeche.OpsW.familyTelescope_eq (ops := ops) ▸ hfamC)
   have hlen' : t.key.ds.length = (genCi R.g R.rd c).ds.length := by
     simp only [List.length_map] at hlen; exact hlen.symm
   rw [hlen'] at hfitN

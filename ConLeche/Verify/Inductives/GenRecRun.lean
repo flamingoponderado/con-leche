@@ -4,6 +4,7 @@ public import ConLeche.Verify.EnvWF
 import ConLeche.Kernel.Inductives.BlockTail
 public import ConLeche.Verify.Inductives.RecCheckRun
 public import ConLeche.Verify.Inductives.BlockRecRun
+public import ConLeche.Verify.Inductives.TyLane
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.CheckerF
@@ -40,7 +41,7 @@ read.
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {ops : CheckerOps CheckM}
 
 local syntax "close_throw" term : tactic
 local macro_rules
@@ -61,19 +62,19 @@ local macro_rules
 
 /-- **One class, checked as a major**: `targetMajorOf`'s arm at the
 class key's application. -/
-structure ClassMajorRun (mode : CheckMode) (fe : FEnv) (p : BlockShape) (pfvs : List Expr) (key : ClassKey)
+structure ClassMajorRun (ops : CheckerOps CheckM) (fe : FEnv) (p : BlockShape) (pfvs : List Expr) (key : ClassKey)
     (M : TargetMajor) : Type where
-  major : TargetMajorRun (pureOps mode) fe p pfvs pfvs (Expr.mkAppN (.const key.ind key.lvls) key.ds) M
-  hmaj : targetMajorOf (pureOps mode) fe p pfvs pfvs
+  major : TargetMajorRun ops fe p pfvs pfvs (Expr.mkAppN (.const key.ind key.lvls) key.ds) M
+  hmaj : targetMajorOf ops fe p pfvs pfvs
     (Expr.mkAppN (.const key.ind key.lvls) key.ds) = .ok M
 
 /-- **`classMajors`, inverted**: one checked major per class key. -/
 theorem classMajors_run {fe : FEnv} {p : BlockShape} {pfvs : List Expr} :
     ∀ {keys : List ClassKey} {Ms : List TargetMajor},
-      classMajors (pureOps mode) fe p pfvs keys = .ok Ms →
+      classMajors ops fe p pfvs keys = .ok Ms →
       Ms.length = keys.length ∧
       ∀ (i : Nat) (key : ClassKey), keys[i]? = some key →
-        ∃ M, Ms[i]? = some M ∧ Nonempty (ClassMajorRun mode fe p pfvs key M)
+        ∃ M, Ms[i]? = some M ∧ Nonempty (ClassMajorRun ops fe p pfvs key M)
   | [], Ms, h => by
     simp only [classMajors, pure, Except.pure, Except.ok.injEq] at h
     subst h
@@ -179,9 +180,9 @@ theorem targetMajorOf_transport {ops : CheckerOps CheckM} {fe₁ fe : FEnv} {p :
 
 /-- A class checked as a major, moved between agreeing environments. -/
 theorem ClassMajorRun.transport {fe₁ fe : FEnv} {p : BlockShape}
-    (hag : ClassEnvAgree (pureOps mode) p fe₁ fe) {pfvs : List Expr}
-    {key : ClassKey} {M : TargetMajor} (C : ClassMajorRun mode fe₁ p pfvs key M) :
-    Nonempty (ClassMajorRun mode fe p pfvs key M) := by
+    (hag : ClassEnvAgree ops p fe₁ fe) {pfvs : List Expr}
+    {key : ClassKey} {M : TargetMajor} (C : ClassMajorRun ops fe₁ p pfvs key M) :
+    Nonempty (ClassMajorRun ops fe p pfvs key M) := by
   have h := targetMajorOf_transport hag C.hmaj
   obtain ⟨⟨R⟩, -⟩ := targetMajorOf_run h
   exact ⟨⟨R, h⟩⟩
@@ -210,18 +211,18 @@ theorem classKeyOf_run {nP : Nat} {params : List Expr} {k k' : ClassKey}
 the pre-pass's reading `rd` of the stream's raw recursor types, the keys
 made checkable `keys`, the classes `Ms` checked as majors at `fe₁`, one
 per member. -/
-structure ClassesRun (mode : CheckMode) (fe₁ : FEnv) (p : BlockShape)
+structure ClassesRun (ops : CheckerOps CheckM) (fe₁ : FEnv) (p : BlockShape)
     (params : List Expr) (rd : ClassRead)
     (Ms : List TargetMajor) : Type where
   keys : List ClassKey
   hrd : classRead p.nP (classNPcOf p fe₁) p.recs = some rd
   hkeys : rd.classes.mapM (classKeyOf (m := CheckM) p.nP params) = .ok keys
-  hMs : classMajors (pureOps mode) fe₁ p params keys = .ok Ms
+  hMs : classMajors ops fe₁ p params keys = .ok Ms
   hone : ∀ t, t < p.k → (Ms.filter (·.member == some t)).length = 1
 
 theorem checkBlockClasses_run {fe₁ : FEnv} {p : BlockShape} {params : List Expr} {rd : ClassRead} {Ms : List TargetMajor}
-    (h : checkBlockClasses (pureOps mode) fe₁ p params = .ok (rd, Ms)) :
-    Nonempty (ClassesRun mode fe₁ p params rd Ms) := by
+    (h : checkBlockClasses ops fe₁ p params = .ok (rd, Ms)) :
+    Nonempty (ClassesRun ops fe₁ p params rd Ms) := by
   unfold checkBlockClasses at h
   obtain ⟨rd', hrd, h⟩ := exceptBind_ok h
   obtain ⟨keys, hkeys, h⟩ := exceptBind_ok h
@@ -269,11 +270,11 @@ entries (`targetMajorNfs`). -/
 theorem classesNfs_run {env : Env} {p : BlockShape} {formerTys : List Expr}
     {tbl : List NestCtorNf} :
     ∀ {Ms₀ Ms : List TargetMajor},
-      classesNfs (pureOps mode) env p formerTys tbl Ms₀ = .ok Ms →
+      classesNfs ops env p formerTys tbl Ms₀ = .ok Ms →
       Ms.length = Ms₀.length ∧
       ∀ (i : Nat) (M₀ : TargetMajor), Ms₀[i]? = some M₀ →
         ∃ nfs, Ms[i]? = some { M₀ with nfs := nfs } ∧
-          targetMajorNfs (pureOps mode) env p formerTys M₀.pfvs M₀.lvls M₀.ds M₀.ctors tbl
+          targetMajorNfs ops env p formerTys M₀.pfvs M₀.lvls M₀.ds M₀.ctors tbl
             = .ok nfs
   | [], Ms, h => by
     simp only [classesNfs, pure, Except.pure, Except.ok.injEq] at h
@@ -299,7 +300,7 @@ theorem classesNfs_run {env : Env} {p : BlockShape} {formerTys : List Expr}
 `E` in the class's table, the first the datum `e0`; the minor premise's
 slot `s` and `ih`s; the datum's opened fields; the generator's kinds
 (`classFieldsOf`); node agreement at every entry (`classFieldsAgree`). -/
-structure ClassCtorRun (mode : CheckMode) (env : Env) (p : BlockShape)
+structure ClassCtorRun (ops : CheckerOps CheckM) (env : Env) (p : BlockShape)
     (formerTys : List Expr) (rd : ClassRead) (Ms : List TargetMajor) (c : Nat)
     (ctor : ConstantVal × Nat) (x : ClassCtor) : Type where
   E : List NestCtorNf
@@ -313,15 +314,15 @@ structure ClassCtorRun (mode : CheckMode) (env : Env) (p : BlockShape)
   hslot : classMinorSlot (m := CheckM) rd c ctor.1.name = .ok (s, ihs)
   hopen : openPisAtFvars ctor.2 e0.ty (p.nP + p.k) = some (fvs, o)
   hkinds : classFieldsOf (m := CheckM) p ctor.1.name ihs 0 fvs = .ok x.kinds
-  hna : classFieldsAgree (pureOps mode) env p formerTys Ms fvs ctor.1.name E 0 x.kinds = .ok ()
+  hna : classFieldsAgree ops env p formerTys Ms fvs ctor.1.name E 0 x.kinds = .ok ()
   hD : instPisWith (Ms.getD c default).ds (targetCtorAt (Ms.getD c default) ctor.1) = some x.tyD
   hx : x = ⟨ctor.1, ctor.2, x.kinds, x.tyD, e0.ty⟩
 
 /-- **`classCtorOf`, inverted.** -/
 theorem classCtorOf_run {env : Env} {p : BlockShape} {formerTys : List Expr} {rd : ClassRead}
     {Ms : List TargetMajor} {c : Nat} {ctor : ConstantVal × Nat} {x : ClassCtor}
-    (h : classCtorOf (pureOps mode) env p formerTys rd Ms c ctor = .ok x) :
-    Nonempty (ClassCtorRun mode env p formerTys rd Ms c ctor x) := by
+    (h : classCtorOf ops env p formerTys rd Ms c ctor = .ok x) :
+    Nonempty (ClassCtorRun ops env p formerTys rd Ms c ctor x) := by
   unfold classCtorOf at h
   obtain ⟨e0, he0, h⟩ := exceptBind_ok h
   obtain ⟨⟨s, ihs⟩, hslot, h⟩ := exceptBind_ok h
@@ -342,10 +343,10 @@ theorem classCtorOf_run {env : Env} {p : BlockShape} {formerTys : List Expr} {rd
 theorem classCtorsOf_run {env : Env} {p : BlockShape} {formerTys : List Expr} {rd : ClassRead}
     {Ms : List TargetMajor} {c : Nat} :
     ∀ {cs : List (ConstantVal × Nat)} {xs : List ClassCtor},
-      classCtorsOf (pureOps mode) env p formerTys rd Ms c cs = .ok xs →
+      classCtorsOf ops env p formerTys rd Ms c cs = .ok xs →
       xs.length = cs.length ∧
       ∀ (j : Nat) (ctor : ConstantVal × Nat), cs[j]? = some ctor →
-        ∃ x, xs[j]? = some x ∧ Nonempty (ClassCtorRun mode env p formerTys rd Ms c ctor x)
+        ∃ x, xs[j]? = some x ∧ Nonempty (ClassCtorRun ops env p formerTys rd Ms c ctor x)
   | [], xs, h => by
     simp only [classCtorsOf, pure, Except.pure, Except.ok.injEq] at h
     subst h
@@ -369,11 +370,11 @@ constructors, one run each. -/
 theorem classesCtors_run {env : Env} {p : BlockShape} {formerTys : List Expr} {rd : ClassRead}
     {Ms : List TargetMajor} :
     ∀ {c₀ : Nat} {Ms' : List TargetMajor} {xss : List (List ClassCtor)},
-      classesCtors (pureOps mode) env p formerTys rd Ms c₀ Ms' = .ok xss →
+      classesCtors ops env p formerTys rd Ms c₀ Ms' = .ok xss →
       xss.length = Ms'.length ∧
       ∀ (i : Nat) (M : TargetMajor), Ms'[i]? = some M →
         ∃ xs, xss[i]? = some xs ∧
-          classCtorsOf (pureOps mode) env p formerTys rd Ms (c₀ + i) M.ctors = .ok xs
+          classCtorsOf ops env p formerTys rd Ms (c₀ + i) M.ctors = .ok xs
   | _, [], xss, h => by
     simp only [classesCtors, pure, Except.pure, Except.ok.injEq] at h
     subst h
@@ -399,7 +400,7 @@ theorem classesCtors_run {env : Env} {p : BlockShape} {formerTys : List Expr} {r
 /-- **`classConstOk`, inverted** (at `mkFEnv env`) — `checkConstantVal_inv`'s
 facts: the guards, and the inference of the type AS STORED. -/
 theorem classConstOk_inv {env : Env} {cv : ConstantVal}
-    (h : classConstOk (pureOps mode) (mkFEnv env) cv = .ok ()) :
+    (h : classConstOk ops (mkFEnv env) cv = .ok ()) :
     env.find? cv.name = none ∧
     Name.nodup cv.levelParams = true ∧
     cv.type.looseBVarsBounded 0 = true ∧
@@ -407,8 +408,8 @@ theorem classConstOk_inv {env : Env} {cv : ConstantVal}
     cv.type.allLevelParamsDefined cv.levelParams = true ∧
     cv.type.constsResolve env = true ∧
     ∃ stype u,
-      inferTypeCore mode false env 0 cv.type = .ok stype ∧
-      ensureSortCore mode false env 0 stype = .ok u := by
+      ops.inferType env 0 cv.type = .ok stype ∧
+      ops.ensureSort env 0 stype = .ok u := by
   unfold classConstOk at h
   simp only [mkFEnv_find?, constsResolveF_eq, mkFEnv_env] at h
   by_cases hfind : (env.find? cv.name).isSome = true
@@ -441,7 +442,7 @@ theorem classConstOk_inv {env : Env} {cv : ConstantVal}
 /-- The checked constant of a `classConstOk` run is well formed
 (`checkConstantVal_typeWF`'s twin). -/
 theorem classConstOk_typeWF {env : Env} {cv : ConstantVal}
-    (h : classConstOk (pureOps mode) (mkFEnv env) cv = .ok ()) :
+    (h : classConstOk ops (mkFEnv env) cv = .ok ()) :
     cv.type.hasFvar = false ∧
     cv.type.allLevelParamsDefined cv.levelParams = true ∧
     cv.type.constsResolve env = true ∧
@@ -451,7 +452,7 @@ theorem classConstOk_typeWF {env : Env} {cv : ConstantVal}
 
 /-- A constant's check says its shape at a literal's name. -/
 theorem classConstOk_litShapeAt {env : Env} {cv : ConstantVal}
-    (h : classConstOk (pureOps mode) (mkFEnv env) cv = .ok ()) : LitShapeAt cv := by
+    (h : classConstOk ops (mkFEnv env) cv = .ok ()) : LitShapeAt cv := by
   refine litShapeAt_of_check ?_
   by_cases hs : litShapeOk (.axiomInfo cv) = true
   · exact hs
@@ -467,8 +468,8 @@ theorem classConstOk_litShapeAt {env : Env} {cv : ConstantVal}
 /-- **A `classConstOk` run's facts** (`ConstChecked`): the guards and the
 inference are the run's; the stored type is the checked one. -/
 theorem classConstOk_checked {env : Env} {cv : ConstantVal}
-    (h : classConstOk (pureOps mode) (mkFEnv env) cv = .ok ()) :
-    ConstChecked mode env cv cv := by
+    (h : classConstOk ops (mkFEnv env) cv = .ok ()) :
+    ConstChecked ops env cv cv := by
   obtain ⟨hfr, hnd, hlb, hfv, hlp, hcr, stype, u, hinf, hsort⟩ :=
     classConstOk_inv h
   exact {
@@ -482,7 +483,7 @@ constant `cvG` is the record's name and level parameters over the
 generated type `gty`, checked (`classConstOk`, succeeding at `cvG`).
 (The comparison with the stream's type is reject-only: nothing is read
 from it.) -/
-structure ClassRecTyRun (mode : CheckMode) (fe : FEnv) (g : ClassGen) (k : Nat)
+structure ClassRecTyRun (ops : CheckerOps CheckM) (fe : FEnv) (g : ClassGen) (k : Nat)
     (rc : RecShape) (c : Nat) (cvG : ConstantVal) : Type where
   gty : Expr
   htgt : rc.tgt = (g.cls.getD c default).member.getD k
@@ -490,19 +491,19 @@ structure ClassRecTyRun (mode : CheckMode) (fe : FEnv) (g : ClassGen) (k : Nat)
   hmI : rc.mI = rc.rP + (g.cls.getD c default).nIdx
   hgty : classGenRecTy g c = some gty
   hcvG : cvG = { rc.cvR with type := gty }
-  hcv : classConstOk (pureOps mode) fe cvG = .ok ()
+  hcv : classConstOk ops fe cvG = .ok ()
 
 /-- The stored constant's type is the generated one. -/
 theorem ClassRecTyRun.type_eq {fe : FEnv} {g : ClassGen} {k : Nat} {rc : RecShape} {c : Nat}
-    {cvG : ConstantVal} (T : ClassRecTyRun mode fe g k rc c cvG) : cvG.type = T.gty := by
+    {cvG : ConstantVal} (T : ClassRecTyRun ops fe g k rc c cvG) : cvG.type = T.gty := by
   have := congrArg ConstantVal.type T.hcvG
   simpa using this
 
 /-- **`classRecTyOk`, inverted.** -/
 theorem classRecTyOk_run {fe : FEnv} {g : ClassGen} {k : Nat} {rc : RecShape}
     {cvRi : ConstantVal} {c : Nat} {cvG : ConstantVal}
-    (h : classRecTyOk (pureOps mode) fe g k rc cvRi c = .ok cvG) :
-    Nonempty (ClassRecTyRun mode fe g k rc c cvG) := by
+    (h : classRecTyOk ops fe g k rc cvRi c = .ok cvG) :
+    Nonempty (ClassRecTyRun ops fe g k rc c cvG) := by
   unfold classRecTyOk at h
   simp only at h
   by_cases h1 : (rc.tgt == (g.cls.getD c default).member.getD k) = true
@@ -530,11 +531,11 @@ theorem classRecTyOk_run {fe : FEnv} {g : ClassGen} {k : Nat} {rc : RecShape}
 recursor's class. -/
 theorem classRecTysOk_run {fe : FEnv} {g : ClassGen} {k : Nat} :
     ∀ {recs : List RecShape} {cvs : List ConstantVal} {cls : List Nat} {cvGs : List ConstantVal},
-      classRecTysOk (pureOps mode) fe g k recs cvs cls = .ok cvGs →
+      classRecTysOk ops fe g k recs cvs cls = .ok cvGs →
       cvGs.length = recs.length ∧
       ∀ (i : Nat) (rc : RecShape), recs[i]? = some rc →
         ∃ c cvG, cls[i]? = some c ∧ cvGs[i]? = some cvG ∧
-          Nonempty (ClassRecTyRun mode fe g k rc c cvG)
+          Nonempty (ClassRecTyRun ops fe g k rc c cvG)
   | [], _, _, cvGs, h => by
     simp only [classRecTysOk, pure, Except.pure, Except.ok.injEq] at h
     subst h
@@ -564,7 +565,7 @@ theorem classRecTysOk_run {fe : FEnv} {g : ClassGen} {k : Nat} :
 parameters the recursor's, resolved and inferred at the rule-less
 recursors' environment; its λ-telescope `n` long, the λ-domains
 resolving at the constructors' environment. -/
-structure ClassRuleRun (mode : CheckMode) (feT feR : FEnv)
+structure ClassRuleRun (ops : CheckerOps CheckM) (feT feR : FEnv)
     (cvR : ConstantVal) (n : Nat) (gen out : Expr) : Type where
   rbs : List Expr
   body : Expr
@@ -574,15 +575,15 @@ structure ClassRuleRun (mode : CheckMode) (feT feR : FEnv)
   hout : out = gen
   hlp : out.allLevelParamsDefined cvR.levelParams = true
   hres : out.constsResolveF feR = true
-  htyR : (pureOps mode).inferType feR.env 0 out = .ok tyR
+  htyR : ops.inferType feR.env 0 out = .ok tyR
   hstrip : out.stripLams n = some (rbs, body)
   hdoms : ∀ b ∈ rbs, b.constsResolveF feT = true
 
 /-- **`classRuleOk`, inverted.** -/
 theorem classRuleOk_run {feT feR : FEnv} {cvR : ConstantVal} 
     {n : Nat} {gen out : Expr}
-    (h : classRuleOk (pureOps mode) feT feR cvR n gen = .ok out) :
-    Nonempty (ClassRuleRun mode feT feR cvR n gen out) := by
+    (h : classRuleOk ops feT feR cvR n gen = .ok out) :
+    Nonempty (ClassRuleRun ops feT feR cvR n gen out) := by
   unfold classRuleOk at h
   obtain ⟨u, hc, h⟩ := exceptBind_ok h
   simp only [pure, Except.pure, Except.ok.injEq] at h
@@ -614,12 +615,12 @@ the class. -/
 theorem classRulesOk_run {feT feR : FEnv} {g : ClassGen}
     {recOf : Nat → Option Name} {cvR : ConstantVal} {c : Nat} :
     ∀ {xs : List ClassCtor} {rhss : List Expr},
-      classRulesOk (pureOps mode) feT feR g recOf cvR c xs = .ok rhss →
+      classRulesOk ops feT feR g recOf cvR c xs = .ok rhss →
       rhss.length = xs.length ∧
       ∀ (j : Nat) (x : ClassCtor), xs[j]? = some x →
         ∃ gen rhs, rhss[j]? = some rhs ∧
           classGenRule g recOf (cvR.levelParams.map .param) c x = some gen ∧
-          Nonempty (ClassRuleRun mode feT feR cvR (g.nP + g.slots.length + x.nF)
+          Nonempty (ClassRuleRun ops feT feR cvR (g.nP + g.slots.length + x.nF)
             gen rhs)
   | [], rhss, h => by
     simp only [classRulesOk, pure, Except.pure, Except.ok.injEq] at h
@@ -646,11 +647,11 @@ theorem classRecsRulesOk_run {feT feR : FEnv} {g : ClassGen}
     {recOf : Nat → Option Name} :
     ∀ {cvGs : List ConstantVal} {cls : List Nat}
       {out : List (ConstantVal × TargetMajor × List Expr)},
-      classRecsRulesOk (pureOps mode) feT feR g recOf cvGs cls = .ok out →
+      classRecsRulesOk ops feT feR g recOf cvGs cls = .ok out →
       out.length = min cvGs.length cls.length ∧
       ∀ (i : Nat) (cvG : ConstantVal) (c : Nat), cvGs[i]? = some cvG → cls[i]? = some c →
         ∃ rhss, out[i]? = some (cvG, g.cls.getD c default, rhss) ∧
-          classRulesOk (pureOps mode) feT feR g recOf cvG c (g.ctors.getD c [])
+          classRulesOk ops feT feR g recOf cvG c (g.ctors.getD c [])
             = .ok rhss
   | [], _, out, h => by
     simp only [classRecsRulesOk, pure, Except.pure, Except.ok.injEq] at h
@@ -689,7 +690,7 @@ by the caller). -/
 `tbl` and classes (`rd`, `Ms₀`).  `Ms` the classes with their table
 entries; `ctors` the generator's constructors; `g` the generator; `cvGs`
 the generated (stored) recursor constants; `out` the stored family. -/
-structure GenStageRun (mode : CheckMode) (fe : FEnv) (p : BlockShape)
+structure GenStageRun (ops : CheckerOps CheckM) (fe : FEnv) (p : BlockShape)
     (nestedBit : Bool) (params : List Expr) (tbl : List NestCtorNf) (rd : ClassRead)
     (Ms₀ : List TargetMajor) (block : List ConstantInfo)
     (out : List (ConstantVal × TargetMajor × List Expr)) : Type where
@@ -702,25 +703,25 @@ structure GenStageRun (mode : CheckMode) (fe : FEnv) (p : BlockShape)
   /-- the records' pins -/
   pins : targetRecPins (m := CheckM) p block = .ok ()
   /-- the stream's recursor types, checked -/
-  hcvRis : classStreamRecs (pureOps mode) fe p.recs = .ok cvRis
+  hcvRis : classStreamRecs ops fe p.recs = .ok cvRis
   /-- the elimination guard -/
   hk : 0 < p.k
   helim : (p.large && !blockLargeElimAllowed p (nestedBit || Ms₀.any (·.member.isNone))) = false
   /-- every class's table entries -/
-  hMs : classesNfs (pureOps mode) fe.env p (p.formers.map (·.type)) tbl Ms₀ = .ok Ms
+  hMs : classesNfs ops fe.env p (p.formers.map (·.type)) tbl Ms₀ = .ok Ms
   /-- per class and constructor: datum, `ih`s, node agreement -/
-  hctors : classesCtors (pureOps mode) fe.env p (p.formers.map (·.type)) rd Ms 0 Ms = .ok ctors
+  hctors : classesCtors ops fe.env p (p.formers.map (·.type)) rd Ms 0 Ms = .ok ctors
   /-- no minor premise beyond the classes' constructors -/
   hminors : (rd.slots.filter ClassSlot.isMinor).length = (ctors.map List.length).sum
   /-- the classes' formers -/
-  hformer : Ms.mapM (classFormerTy (pureOps mode) fe p.formers) = .ok formerTysC
+  hformer : Ms.mapM (classFormerTy ops fe p.formers) = .ok formerTysC
   /-- the shared prefix -/
   hpre : ClassGen.prefixBinders (genRecGen p params Ms formerTysC rd ctors []) = some pre
   /-- the generated types -/
-  hcvGs : classRecTysOk (pureOps mode) fe (genRecGen p params Ms formerTysC rd ctors pre)
+  hcvGs : classRecTysOk ops fe (genRecGen p params Ms formerTysC rd ctors pre)
     p.k p.recs cvRis rd.recCls = .ok cvGs
   /-- the generated rules -/
-  hrules : classRecsRulesOk (pureOps mode) fe (classFeR p Ms cvGs rd.recCls fe)
+  hrules : classRecsRulesOk ops fe (classFeR p Ms cvGs rd.recCls fe)
     (genRecGen p params Ms formerTysC rd ctors pre) (classRecOf rd.recCls cvGs)
     cvGs rd.recCls = .ok out
 
@@ -728,7 +729,7 @@ structure GenStageRun (mode : CheckMode) (fe : FEnv) (p : BlockShape)
 @[expose] def GenStageRun.g {fe : FEnv} {p : BlockShape} {nestedBit : Bool}
     {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenStageRun mode fe p nestedBit params tbl rd Ms₀ block out) : ClassGen :=
+    (R : GenStageRun ops fe p nestedBit params tbl rd Ms₀ block out) : ClassGen :=
   genRecGen p params R.Ms R.formerTysC rd R.ctors R.pre
 
 /-- **The generated recursor stage, inverted** — the ONE unfolding of
@@ -736,9 +737,9 @@ structure GenStageRun (mode : CheckMode) (fe : FEnv) (p : BlockShape)
 theorem genRecCheck_run {fe : FEnv} {p : BlockShape} {nestedBit : Bool} {params : List Expr}
     {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) fe p nestedBit params tbl rd Ms₀ block
+    (h : genRecCheck ops fe p nestedBit params tbl rd Ms₀ block
       = .ok out) :
-    Nonempty (GenStageRun mode fe p nestedBit params tbl rd Ms₀ block out) := by
+    Nonempty (GenStageRun ops fe p nestedBit params tbl rd Ms₀ block out) := by
   unfold genRecCheck at h
   obtain ⟨u0, hpins, h⟩ := exceptBind_ok h
   obtain ⟨cvRis, hcvRis, h⟩ := exceptBind_ok h
@@ -773,7 +774,7 @@ environment `fe₁`; `majC`: each also a checked major at the constructors'
 environment `fe`), the positivity check's walk of every outside class
 from the root frame's state `pos` (`nestSeeds`), and the stage's run on
 the resulting table. -/
-structure GenRecRun (mode : CheckMode) (fe₁ : FEnv) (env₁ : Env) (fe : FEnv)
+structure GenRecRun (ops : CheckerOps CheckM) (fe₁ : FEnv) (env₁ : Env) (fe : FEnv)
     (p : BlockShape) (nestedBit : Bool) (pos : NestState)
     (block : List ConstantInfo)
     (out : List (ConstantVal × TargetMajor × List Expr)) : Type where
@@ -792,7 +793,7 @@ structure GenRecRun (mode : CheckMode) (fe₁ : FEnv) (env₁ : Env) (fe : FEnv)
   /-- the records' pins -/
   pins : targetRecPins (m := CheckM) p block = .ok ()
   /-- the stream's recursor types, checked -/
-  hcvRis : classStreamRecs (pureOps mode) fe p.recs = .ok cvRis
+  hcvRis : classStreamRecs ops fe p.recs = .ok cvRis
   /-- the pre-pass on the stream's RAW recursor types (UNVERIFIED: data only) -/
   hrd : classRead p.nP (classNPcOf p fe₁) p.recs = some rd
   /-- the block's canonical parameters and holes (the positivity check's context) -/
@@ -800,39 +801,42 @@ structure GenRecRun (mode : CheckMode) (fe₁ : FEnv) (env₁ : Env) (fe : FEnv)
   /-- the class keys, moved to the canonical parameters -/
   hkeys : rd.classes.mapM (classKeyOf (m := CheckM) p.nP ctx.params) = .ok keys
   /-- the classes, each a checked major over the canonical parameters -/
-  hMs₀ : classMajors (pureOps mode) fe₁ p ctx.params keys = .ok Ms₀
+  hMs₀ : classMajors ops fe₁ p ctx.params keys = .ok Ms₀
   /-- each class, a checked major at the constructors' environment too -/
   majC : ∀ (i : Nat) (key : ClassKey), keys[i]? = some key →
-    ∃ M, Ms₀[i]? = some M ∧ Nonempty (ClassMajorRun mode fe p ctx.params key M)
+    ∃ M, Ms₀[i]? = some M ∧ Nonempty (ClassMajorRun ops fe p ctx.params key M)
   /-- one class per member -/
   hone : ∀ t, t < p.k → (Ms₀.filter (·.member == some t)).length = 1
   /-- the elimination guard -/
   hk : 0 < p.k
   helim : (p.large && !blockLargeElimAllowed p (nestedBit || Ms₀.any (·.member.isNone))) = false
   /-- the outside classes, walked at the formers' environment from the root frame's state -/
-  hst : nestSeeds (pureOps mode) env₁ ctx (classSeeds ctx holes Ms₀) pos = .ok st
+  hst : nestSeeds ops env₁ ctx (classSeeds ctx holes Ms₀) pos = .ok st
   /-- every class's table entries -/
-  hMs : classesNfs (pureOps mode) fe.env p (p.formers.map (·.type)) st.ctorNfs.toList Ms₀ = .ok Ms
+  hMs : classesNfs ops fe.env p (p.formers.map (·.type)) st.ctorNfs.toList Ms₀ = .ok Ms
   /-- per class and constructor: datum, `ih`s, node agreement -/
-  hctors : classesCtors (pureOps mode) fe.env p (p.formers.map (·.type)) rd Ms 0 Ms = .ok ctors
+  hctors : classesCtors ops fe.env p (p.formers.map (·.type)) rd Ms 0 Ms = .ok ctors
   /-- no minor premise beyond the classes' constructors -/
   hminors : (rd.slots.filter ClassSlot.isMinor).length = (ctors.map List.length).sum
   /-- the classes' formers -/
-  hformer : Ms.mapM (classFormerTy (pureOps mode) fe p.formers) = .ok formerTysC
+  hformer : Ms.mapM (classFormerTy ops fe p.formers) = .ok formerTysC
   /-- the shared prefix -/
   hpre : ClassGen.prefixBinders (genRecGen p ctx.params Ms formerTysC rd ctors []) = some pre
   /-- the generated types -/
-  hcvGs : classRecTysOk (pureOps mode) fe (genRecGen p ctx.params Ms formerTysC rd ctors pre)
+  hcvGs : classRecTysOk ops fe (genRecGen p ctx.params Ms formerTysC rd ctors pre)
     p.k p.recs cvRis rd.recCls = .ok cvGs
   /-- the generated rules -/
-  hrules : classRecsRulesOk (pureOps mode) fe (classFeR p Ms cvGs rd.recCls fe)
+  hrules : classRecsRulesOk ops fe (classFeR p Ms cvGs rd.recCls fe)
     (genRecGen p ctx.params Ms formerTysC rd ctors pre) (classRecOf rd.recCls cvGs)
     cvGs rd.recCls = .ok out
+  /-- the pieces of the generated types the model reads -/
+  lane : ∀ (c : Nat) (t : ConstantVal × TargetMajor × List Expr), out[c]? = some t →
+    TyLane ops fe.env (p.rulePrefixAt c) t.1.type
 
 /-- The generator of a run. -/
 @[expose] def GenRecRun.g {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
     {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun mode fe₁ env₁ fe p nestedBit pos block out) :
+    (R : GenRecRun ops fe₁ env₁ fe p nestedBit pos block out) :
     ClassGen :=
   genRecGen p R.ctx.params R.Ms R.formerTysC R.rd R.ctors R.pre
 
@@ -840,17 +844,19 @@ structure GenRecRun (mode : CheckMode) (fe₁ : FEnv) (env₁ : Env) (fe : FEnv)
 and the walk of the outside classes are the pass's; the stage ran on the
 walk's table.  `hag`: the formers' and the constructors' environments
 agree on every stored inductive (the classes' check moves between them). -/
-theorem genRecRun_of {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape} (hag : ClassEnvAgree (pureOps mode) p fe₁ fe) {nestedBit : Bool} {pos : NestState}
+theorem genRecRun_of {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape} (hag : ClassEnvAgree ops p fe₁ fe) {nestedBit : Bool} {pos : NestState}
     {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
     {ctx : NestCtx} {holes : List Expr} {rd : ClassRead} {Ms₀ : List TargetMajor}
     {st : NestState}
     (hctx : blockNestCtx (m := CheckM) p fe₁.find? = .ok (ctx, holes))
-    (hcls : checkBlockClasses (pureOps mode) fe₁ p ctx.params = .ok (rd, Ms₀))
-    (hst : nestSeeds (pureOps mode) env₁ ctx (classSeeds ctx holes Ms₀) pos = .ok st)
-    (h : genRecCheck (pureOps mode) fe p nestedBit ctx.params st.ctorNfs.toList rd
-      Ms₀ block = .ok out) :
-    Nonempty (GenRecRun mode fe₁ env₁ fe p nestedBit pos block out) := by
+    (hcls : checkBlockClasses ops fe₁ p ctx.params = .ok (rd, Ms₀))
+    (hst : nestSeeds ops env₁ ctx (classSeeds ctx holes Ms₀) pos = .ok st)
+    (h : genRecCheck ops fe p nestedBit ctx.params st.ctorNfs.toList rd
+      Ms₀ block = .ok out)
+    (hlane : ∀ (c : Nat) (t : ConstantVal × TargetMajor × List Expr), out[c]? = some t →
+      TyLane ops fe.env (p.rulePrefixAt c) t.1.type) :
+    Nonempty (GenRecRun ops fe₁ env₁ fe p nestedBit pos block out) := by
   obtain ⟨C⟩ := checkBlockClasses_run hcls
   obtain ⟨S⟩ := genRecCheck_run h
   obtain ⟨-, hall⟩ := classMajors_run C.hMs
@@ -864,22 +870,22 @@ theorem genRecRun_of {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape} 
       exact ⟨M, hM, R.transport hag⟩,
     hone := C.hone, hk := S.hk, helim := S.helim, hst := hst, hMs := S.hMs,
     hctors := S.hctors, hminors := S.hminors, hformer := S.hformer, hpre := S.hpre,
-    hcvGs := S.hcvGs, hrules := S.hrules }⟩
+    hcvGs := S.hcvGs, hrules := S.hrules, lane := hlane }⟩
 
 /-- **Every class checked as a major at the constructors' environment**:
 `classMajors_run`'s shape, over the run's keys. -/
 theorem GenRecRun.majors {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
     {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun mode fe₁ env₁ fe p nestedBit pos block out) :
+    (R : GenRecRun ops fe₁ env₁ fe p nestedBit pos block out) :
     R.Ms₀.length = R.keys.length ∧
       ∀ (i : Nat) (key : ClassKey), R.keys[i]? = some key →
-        ∃ M, R.Ms₀[i]? = some M ∧ Nonempty (ClassMajorRun mode fe p R.ctx.params key M) :=
+        ∃ M, R.Ms₀[i]? = some M ∧ Nonempty (ClassMajorRun ops fe p R.ctx.params key M) :=
   ⟨(classMajors_run R.hMs₀).1, R.majC⟩
 
 /-- The run's keys are the pre-pass's classes, one each. -/
 theorem GenRecRun.keys_length {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
     {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun mode fe₁ env₁ fe p nestedBit pos block out) :
+    (R : GenRecRun ops fe₁ env₁ fe p nestedBit pos block out) :
     R.keys.length = R.rd.classes.length :=
   mapM_ok_length R.hkeys
 
@@ -889,7 +895,7 @@ guard is its name's absence there. -/
 theorem genRecCheck_out_fresh {env : Env} {p : BlockShape} {nestedBit : Bool}
     {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) (mkFEnv env) p nestedBit params tbl rd Ms₀
+    (h : genRecCheck ops (mkFEnv env) p nestedBit params tbl rd Ms₀
       block = .ok out) :
     ∀ o ∈ out, env.find? o.1.name = none := by
   obtain ⟨R⟩ := genRecCheck_run h
@@ -921,7 +927,7 @@ class's `i`-th constructor `x` as the generator read it (declared fields
 `ctor.2`); the generated rule `gen` and its run, whose output (`gen`
 itself) is the stored rule. -/
 theorem genStageRuleAt {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
-    {Ms₀ : List TargetMajor} (R : GenStageRun mode fe p nb params tbl rd Ms₀ block out)
+    {Ms₀ : List TargetMajor} (R : GenStageRun ops fe p nb params tbl rd Ms₀ block out)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
     (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs) :
@@ -931,12 +937,12 @@ theorem genStageRuleAt {params : List Expr} {tbl : List NestCtorNf} {rd : ClassR
       r.2.2.2 = (R.g.cls.getD c default).ctors ∧
       c < R.Ms.length ∧
       (R.g.ctors.getD c [])[i]? = some x ∧
-      Nonempty (ClassCtorRun mode fe.env p (p.formers.map (·.type)) rd R.Ms c ctor x) ∧
-      Nonempty (ClassRecTyRun mode fe R.g p.k rc c r.1) ∧
+      Nonempty (ClassCtorRun ops fe.env p (p.formers.map (·.type)) rd R.Ms c ctor x) ∧
+      Nonempty (ClassRecTyRun ops fe R.g p.k rc c r.1) ∧
       x.nF = ctor.2 ∧ x.cv = ctor.1 ∧
       classGenRule R.g (classRecOf rd.recCls R.cvGs)
         (r.1.levelParams.map .param) c x = some gen ∧
-      Nonempty (ClassRuleRun mode fe (classFeR p R.Ms R.cvGs rd.recCls fe)
+      Nonempty (ClassRuleRun ops fe (classFeR p R.Ms R.cvGs rd.recCls fe)
         r.1
         (R.g.nP + R.g.slots.length + x.nF) gen rhs) := by
   obtain ⟨t, ho, rfl⟩ : ∃ t, out[j]? = some t ∧ r = (t.1, t.2.2, t.2.1.nIdx, t.2.1.ctors) := by
@@ -988,7 +994,7 @@ theorem genStageRuleAt {params : List Expr} {tbl : List NestCtorNf} {rd : ClassR
 
 /-- `genRuleBinds` at a stage run. -/
 theorem genStageRuleBinds {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
-    {Ms₀ : List TargetMajor} (R : GenStageRun mode fe p nb params tbl rd Ms₀ block out)
+    {Ms₀ : List TargetMajor} (R : GenStageRun ops fe p nb params tbl rd Ms₀ block out)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
     (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs) :
@@ -1005,8 +1011,8 @@ theorem genStageRuleBinds {params : List Expr} {tbl : List NestCtorNf} {rd : Cla
   rfl
 
 /-- **A run's stage**: the stage's records, at the pass's context, table and classes. -/
-@[expose] def GenRecRun.toStage (R : GenRecRun mode fe₁ env₁ fe p nb pos block out) :
-    GenStageRun mode fe p nb R.ctx.params R.st.ctorNfs.toList R.rd R.Ms₀ block out where
+@[expose] def GenRecRun.toStage (R : GenRecRun ops fe₁ env₁ fe p nb pos block out) :
+    GenStageRun ops fe p nb R.ctx.params R.st.ctorNfs.toList R.rd R.Ms₀ block out where
   cvRis := R.cvRis
   Ms := R.Ms
   ctors := R.ctors
@@ -1030,7 +1036,7 @@ the `j`-th recursor's record `rc`, class `c` and generated type run; the
 class's `i`-th constructor `x` as the generator read it (declared fields
 `ctor.2`); the generated rule `gen` and its run, whose output (`gen`
 itself) is the stored rule. -/
-theorem genRuleAt (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
+theorem genRuleAt (R : GenRecRun ops fe₁ env₁ fe p nb pos block out)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
     (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs) :
@@ -1040,12 +1046,12 @@ theorem genRuleAt (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
       r.2.2.2 = (R.g.cls.getD c default).ctors ∧
       c < R.Ms.length ∧
       (R.g.ctors.getD c [])[i]? = some x ∧
-      Nonempty (ClassCtorRun mode fe.env p (p.formers.map (·.type)) R.rd R.Ms c ctor x) ∧
-      Nonempty (ClassRecTyRun mode fe R.g p.k rc c r.1) ∧
+      Nonempty (ClassCtorRun ops fe.env p (p.formers.map (·.type)) R.rd R.Ms c ctor x) ∧
+      Nonempty (ClassRecTyRun ops fe R.g p.k rc c r.1) ∧
       x.nF = ctor.2 ∧ x.cv = ctor.1 ∧
       classGenRule R.g (classRecOf R.rd.recCls R.cvGs)
         (r.1.levelParams.map .param) c x = some gen ∧
-      Nonempty (ClassRuleRun mode fe (classFeR p R.Ms R.cvGs R.rd.recCls fe)
+      Nonempty (ClassRuleRun ops fe (classFeR p R.Ms R.cvGs R.rd.recCls fe)
         r.1
         (R.g.nP + R.g.slots.length + x.nF) gen rhs) :=
   genStageRuleAt R.toStage hr hctor hrhs
@@ -1053,7 +1059,7 @@ theorem genRuleAt (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
 /-- **A generated rule binds the rule prefix and its constructor's fields** (the ι step's peel,
 `RuleWF`): the record's prefix is the generator's, a prefix of the major's telescope, and the
 rule's check stripped that many λs (`classRuleCheck`). -/
-theorem genRuleBinds (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
+theorem genRuleBinds (R : GenRecRun ops fe₁ env₁ fe p nb pos block out)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
     (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs) :

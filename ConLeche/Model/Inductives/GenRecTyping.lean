@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenRecFinal
 public import ConLeche.Verify.Inductives.GenRecCons
 public import ConLeche.Model.Claims
@@ -39,6 +41,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal TargetMajor BlockSha
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. The cons -/
 
@@ -48,14 +52,14 @@ variable {fe₁ : FEnv} {env₁ envC : Env} {pp : BlockShape} {nb : Bool} {pos :
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
 /-- **The cons of the generated family is an extension** (`GenRows.ext`). -/
-theorem envExtS_genRec (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
+theorem envExtS_genRec (R : GenRecRun ops fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
     (hwf : ConLeche.EnvWF envC) : EnvExtS envC (consBlockRecsT pp 0 out envC) :=
   ⟨fun _ _ h => ConLeche.GenCons.find?_consBlockRecsT_of_fresh pp R.names_fresh h,
     fun T => ConLeche.GenCons.findTable?_consBlockRecsT_of_fresh pp hwf R.names_fresh T⟩
 
 /-- **The recursors' names are fresh** (`GenRows.fresh`). -/
 theorem genRun_names_fresh
-    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out) :
+    (R : GenRecRun ops fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out) :
     ∀ n ∈ out.map (·.1.name), envC.find? n = none := by
   intro n hn
   obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hn
@@ -65,14 +69,14 @@ theorem genRun_names_fresh
 at the names `out.map (·.1.name)`, the positions `idxOf`, the level parameters `recLps pp`;
 the stored type the generated type of the recursor's class, checked as a constant. -/
 theorem genRun_new_rows
-    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
     {n : Name} {ci : ConstantInfo} (h : (consBlockRecsT pp 0 out envC).find? n = some ci)
     (hn : envC.find? n = none) :
     n ∈ out.map (·.1.name) ∧ (out.map (·.1.name)).idxOf n < out.length ∧
       ci.toConstantVal.levelParams = recLps pp ∧
       (∃ cv mI rP isK rules, ci = .recInfo cv mI rP isK rules) ∧
       ∃ t, out[(out.map (·.1.name)).idxOf n]? = some t ∧ ci.toConstantVal = t.1 ∧
-        classConstOk (ConLeche.pureOps .verified) (ConLeche.mkFEnv envC) t.1 = .ok () ∧
+        classConstOk ops (ConLeche.mkFEnv envC) t.1 = .ok () ∧
         ConLeche.classGenRecTy R.g (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0)
           = some t.1.type := by
   obtain ⟨c, t, gty, hc, ht, hidx, htn, hci, hlps, -, hgty, hty, hok⟩ := R.new_find h hn
@@ -87,25 +91,23 @@ end Cons
 
 /-- **A generated type checked as a constant is a graded type** at every level assignment,
 by the claims at the constructors' environment (`classConstOk`'s inference, `sortRow`). -/
-theorem classConstOk_wdTy {envC : Env} {M : Name → List Nat → V} (hwf : ConLeche.EnvWF envC)
-    {φ : Name → Nat} (hW : WhnfClaim envC M φ) (hD : DefEqClaim envC M φ)
-    (hI : InferClaim envC M φ) {cv : ConstantVal}
-    (hok : classConstOk (ConLeche.pureOps .verified) (ConLeche.mkFEnv envC) cv = .ok ()) :
+theorem classConstOk_wdTy {envC : Env} {M : Name → List Nat → V} {φ : Name → Nat} (hcl : OpsClaims ops envC M φ) {cv : ConstantVal}
+    (hok : classConstOk ops (ConLeche.mkFEnv envC) cv = .ok ()) :
     WellDenotedTy M φ σ₀ ρ₀ cv.type := by
   obtain ⟨-, -, hb, hf, -, -, stype, u, hinf, hens⟩ := ConLeche.classConstOk_inv hok
-  obtain ⟨hwd, hmem⟩ := sortRow ⟨hW, hD, hI⟩ hwf hinf hens hf hb
+  obtain ⟨hwd, hmem⟩ := sortRowAtF hcl hinf hens (frame0_of_closed hf hb) σ₀
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hf))
   exact ⟨hwd, IsTy_of_mem_univ hmem⟩
 
 /-- `classConstOk_wdTy` in a model agreeing on the constructors' environment (the type resolves
 there). -/
 theorem classConstOk_wdTy_agree {envC : Env} {M M' : Name → List Nat → V}
-    (hwf : ConLeche.EnvWF envC) (hM : AgreeOn envC M M') {φ : Name → Nat}
-    (hW : WhnfClaim envC M φ) (hD : DefEqClaim envC M φ) (hI : InferClaim envC M φ)
+    (hM : AgreeOn envC M M') {φ : Name → Nat} (hcl : OpsClaims ops envC M φ)
     {cv : ConstantVal}
-    (hok : classConstOk (ConLeche.pureOps .verified) (ConLeche.mkFEnv envC) cv = .ok ()) :
+    (hok : classConstOk ops (ConLeche.mkFEnv envC) cv = .ok ()) :
     WellDenotedTy M' φ σ₀ ρ₀ cv.type := by
   obtain ⟨-, -, -, -, -, hres, -⟩ := ConLeche.classConstOk_inv hok
-  obtain ⟨hwd, hty⟩ := classConstOk_wdTy hwf hW hD hI hok
+  obtain ⟨hwd, hty⟩ := classConstOk_wdTy hcl hok
   exact ⟨(WD_congr_M hM ρ₀ hres).mp hwd, by rw [← eval_congr_M hM ρ₀ hres]; exact hty⟩
 
 /-- **The WDTy conjunct of `GenRows.types`**: a new constant of the cons has a graded type in
@@ -113,27 +115,26 @@ every model agreeing with the constructors' model on the constructors' environme
 theorem genRun_new_wdTy {fe₁ : FEnv} {env₁ envC : Env} {pp : BlockShape} {nb : Bool}
     {pos : NestState} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    {M M' : Name → List Nat → V} (hwf : ConLeche.EnvWF envC) (hM : AgreeOn envC M M')
-    (hcl : ∀ φ, WhnfClaim envC M φ ∧ DefEqClaim envC M φ ∧ InferClaim envC M φ)
+    (R : GenRecRun ops fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
+    {M M' : Name → List Nat → V} (hM : AgreeOn envC M M')
+    (hcl : ∀ φ, OpsClaims ops envC M φ)
     {n : Name} {ci : ConstantInfo} (h : (consBlockRecsT pp 0 out envC).find? n = some ci)
     (hn : envC.find? n = none) (φ : Name → Nat) :
     WellDenotedTy M' φ σ₀ ρ₀ ci.toConstantVal.type := by
   obtain ⟨-, -, -, -, t, -, hcv, hok, -⟩ := genRun_new_rows R h hn
   rw [hcv]
-  exact classConstOk_wdTy_agree hwf hM (hcl φ).1 (hcl φ).2.1 (hcl φ).2.2 hok
+  exact classConstOk_wdTy_agree hM (hcl φ) hok
 
-/-- `genRun_new_wdTy` at the constructors' model, its claims from `checkSound` (`OffBase`). -/
+/-- `genRun_new_wdTy` at the constructors' model, its rows from the operations' contract (`OpsAt`). -/
 theorem genRun_new_wdTy_of {fe₁ : FEnv} {env₁ envC : Env} {pp : BlockShape} {nb : Bool}
     {pos : NestState} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) {M' : Name → List Nat → V}
+    (R : GenRecRun ops fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
+    (mC : EnvModel V envC) (hoff : OpsAt ops envC mC.M) {M' : Name → List Nat → V}
     (hM : AgreeOn envC mC.M M') {n : Name} {ci : ConstantInfo}
     (h : (consBlockRecsT pp 0 out envC).find? n = some ci) (hn : envC.find? n = none)
     (φ : Name → Nat) : WellDenotedTy M' φ σ₀ ρ₀ ci.toConstantVal.type :=
-  genRun_new_wdTy R mC.wf hM (fun φ => ⟨(checkSound mC hoff φ).2.1, (checkSound mC hoff φ).2.2.1,
-    (checkSound mC hoff φ).2.2.2.1⟩) h hn φ
+  genRun_new_wdTy R hM hoff.cl h hn φ
 
 /-! ## 3. A graded closed telescope grades its domains -/
 

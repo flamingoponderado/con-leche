@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenRecTyping
 public import ConLeche.Model.Inductives.GenTypeRows
 import ConLeche.Model.Inductives.GenRuleVal
@@ -49,6 +50,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. The spine binders of a rule's ι conjunct -/
 
@@ -113,7 +116,7 @@ theorem classRecOf_name {rd : ClassRead} {cvGs : List ConstantVal} {t : Nat} {r 
 omit [SetTheory V] in
 /-- **The callee's family position**: a generated rule's callee at class `t` is recursor
 `genRecIdx rd t` of the stored family. -/
-theorem classRecOf_idx (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+theorem classRecOf_idx (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     {t : Nat} {r : Name} (h : ConLeche.classRecOf R.rd.recCls R.cvGs t = some r) :
     r ∈ out.map (·.1.name) ∧ (out.map (·.1.name)).idxOf r = genRecIdx R.rd t := by
   have hrc := genRun_recCls_length R
@@ -206,7 +209,7 @@ recursor spine's fit of the family's telescope (`genTypeRows`), the constructor'
 recursors' model (it is stored before the cons), and the right-hand-side row
 (`appList_classGenRule` at the recursor leaves, `classRecOf_idx`). -/
 theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hg : ClassGenScoped R.g) {tys : Nat → Expr}
     (htys : ∀ c, c < out.length → tys c = (out.getD c default).1.type)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}

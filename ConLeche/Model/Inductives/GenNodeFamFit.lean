@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenNodeTieRun
 public import ConLeche.Verify.Inductives.PosKeyLeaves
 import ConLeche.Model.Inductives.GenOutLive
@@ -29,14 +31,14 @@ public section
 K.52 on values at every listed node (`NodeFamFit`, `GenNodeTieRun.lean`): the frame rule typed
 the key at every group member's family telescope (`familyKeyCheck`, the frame rule's `hkty`) at
 the walk's environment; the certificates move to the constructors' environment
-(`checkSpineAt_ext`, the key's parameters resolving there) and are sound at the constructors'
-model at every valuation placing the key's leaves (`Rules.certsF_sound`, `fitsS_of_peelFit`),
+(`OpsAt.sub`, the key's parameters resolving there) and are sound at the constructors'
+model at every valuation placing the key's leaves (`CertsFSem`, `fitsS_of_peelFit`),
 in particular at the node's TRUE valuation (`NodeKeyPlaced`, the true valuation's placement).
 
 * `stackLeaf_good` — every leaf a checked frame stack provides (`StackLeaf`, `StackOk`) has a
   resolving, bvar-closed annotation (by induction along the stack: a frame hole's type is its
   container's family telescope instantiated at its key, whose parameters' leaves are earlier
-  leaves, resolving by their `familyKeyCheck` certificates, `Infer.rnf`);
+  leaves, resolving by their `familyKeyCheck` certificates, `OpsW.spine_res`);
 * `genRun_baseLeaves` — the base case at the run: the canonical parameters' and the member
   holes' leaves;
 * `genRun_nodeFamFit` — `NodeFamFit` at the run, from the nodes' stack leaves (`NodeLeafOk`)
@@ -77,10 +79,10 @@ theorem looseBVarsBounded_of_bvarB {e : Expr} (h : e.bvarB = 0) : e.looseBVarsBo
   Expr.looseBVarsBounded_iff.mpr (by rw [← Expr.bvarB_eq]; omega)
 
 /-- A family key check counts its levels. -/
-theorem familyKeyCheck_lvls {env : Env} {find? : Name → Option ConstantInfo} {d : Nat} {c : Name}
+theorem familyKeyCheck_lvls {ops : ConLeche.CheckerOps ConLeche.CheckM} {env : Env} {find? : Name → Option ConstantInfo} {d : Nat} {c : Name}
     {cv : ConstantVal} {caps : ConLeche.IndCaps} (hf : find? c = some (.indInfo cv caps))
     {us : List Level} {ds : List Expr}
-    (h : ConLeche.familyKeyCheck (pureOps .verified) env find? d c us ds = .ok ()) :
+    (h : ConLeche.familyKeyCheck ops env find? d c us ds = .ok ()) :
     us.length = cv.levelParams.length := by
   unfold ConLeche.familyKeyCheck at h
   rw [hf] at h
@@ -102,15 +104,15 @@ theorem posD_frame_inst {ops : ConLeche.CheckerOps ConLeche.CheckM} {env : Env} 
 
 /-- **Every leaf a checked frame stack provides has a resolving, bvar-closed annotation** (see
 the module docstring), from the base case at the canonical parameters and member holes. -/
-theorem stackLeaf_good {env : Env} (hS : StoredFacts env) {ctx : NestCtx}
+theorem stackLeaf_good {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops] {env : Env} (hS : StoredFacts env) {ctx : NestCtx}
     (hfind : ctx.find? = env.find?)
     (hbase : ∀ hs, ConLeche.nestHoles ctx = some hs → ∀ a ∈ ctx.params ++ hs,
       ∀ l ∈ a.fvarLeaves, Res env l.2 ∧ l.2.looseBVarsBounded 0 = true)
-    {prog : List NestHole} (hok : ConLeche.StackOk (pureOps .verified) env ctx prog) :
-    ∀ l, ConLeche.StackLeaf (pureOps .verified) env ctx prog l →
+    {prog : List NestHole} (hok : ConLeche.StackOk ops env ctx prog) :
+    ∀ l, ConLeche.StackLeaf ops env ctx prog l →
       Res env l.2 ∧ l.2.looseBVarsBounded 0 = true := by
   suffices H : ∀ n l, l.1 < ctx.hiAt 0 + n →
-      ConLeche.StackLeaf (pureOps .verified) env ctx prog l →
+      ConLeche.StackLeaf ops env ctx prog l →
       Res env l.2 ∧ l.2.looseBVarsBounded 0 = true from
     fun l hl => H (l.1 + 1) l (by omega) hl
   have hx : EnvExt env env := .refl hS
@@ -136,15 +138,13 @@ theorem stackLeaf_good {env : Env} (hS : StoredFacts env) {ctx : NestCtx}
     obtain ⟨tyC', hfam', hsp⟩ := familyKeyCheck_inv hf hkey
     rw [hfam] at hfam'
     obtain rfl : tyC = tyC' := Except.ok.inj hfam'
-    have certs := checkSpineAt_certs hsp
-    have hdsR : ∀ a ∈ hk.key.ds, Res env a := fun a ha => by
-      obtain ⟨ta, hta⟩ := CertsF.infer certs a ha
-      exact res_of_rnf (Infer.rnf hta rfl) fun l hl => (hdsL a ha l hl).1
+    have hdsR : ∀ a ∈ hk.key.ds, Res env a :=
+      ConLeche.OpsW.spine_res hsp fun a ha l hl => (hdsL a ha l hl).1
     have hRT : Res env (tyC.instantiateLevelParams cvC.levelParams hk.key.lvls) :=
       res_inst _ _ (familyTelescope_res hx hwfc.2.2.1 hfam)
     have hbT : tyC.looseBVarsBounded 0 = true :=
       ConLeche.familyTelescope_bounded
-        (fun _ _ _ hw he => ConLeche.whnf_looseBVars hS.wf hw he) hfam hwfc.2.2.2.1
+        (fun _ _ _ hw he => ConLeche.OpsW.loose hS.wf hw he) hfam hwfc.2.2.2.1
     exact ⟨res_instPisWith hdsR hRT hF.inst,
       ConLeche.looseBVarsBounded_instPisWith
         (fun x hx' => looseBVarsBounded_of_bvarB (hds x hx').2.1)
@@ -153,6 +153,8 @@ theorem stackLeaf_good {env : Env} (hS : StoredFacts env) {ctx : NestCtx}
 end Syntax
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 section Run
 
@@ -164,8 +166,8 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
 omit [SetTheory V] in
 /-- **The formers' types are closed.** -/
 theorem blockFormers_scB
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) :
     ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type := fun cv hcv => by
   obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
@@ -179,8 +181,8 @@ theorem blockFormers_scB
 omit [SetTheory V] in
 /-- **The formers' types resolve at the formers' environment.** -/
 theorem blockFormers_res
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) (hnd : p.memberNames.Nodup) :
     ∀ cv ∈ p₁.formers, Res env₁ cv.type := by
   intro cv hcv
@@ -201,7 +203,7 @@ omit [SetTheory V] in
 /-- **The base leaves at the run**: the canonical parameters' and the member holes' leaves
 resolve and are bvar-closed. -/
 theorem genRun_baseLeaves {envC : Env}
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out)
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g) (hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type)
     (hR : ∀ cv ∈ p₁.formers, Res env₁ cv.type) :
     ∀ hs, ConLeche.nestHoles R.ctx = some hs → ∀ a ∈ R.ctx.params ++ hs,
@@ -241,23 +243,23 @@ theorem genRun_baseLeaves {envC : Env}
 /-- **THE NODES' FAMILY FITS AT THE RUN** (`NodeFamFit`, K.52 on values, see the module
 docstring), at every node list of walk nodes whose stack leaves are their stacks'
 (`NodeLeafOk`) and whose keys' leaves the true valuation places (`NodeKeyPlaced`). -/
-theorem genRun_nodeFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem genRun_nodeFamFit (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     (hcov : LfpCover m []) (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (hoffC : OffBase (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M)
+    (hoffC : OpsAt ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M)
     (hcovC : LfpCover mC [])
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (ψ : Name → Nat) (xs : List V) {ns : List PosTree}
-    (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t)
-    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk (pureOps .verified) env₁ R.ctx t)
+    (hok : ∀ t ∈ ns, PosNodeOk ops env₁ R.ctx t)
+    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk ops env₁ R.ctx t)
     (hplace : ∀ t ∈ ns, NodeKeyPlaced mC.M ψ t (nodeVal mC.M ψ R.ctx t.occ xs)) :
     NodeFamFit (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC R.ctx ns ψ xs := by
   -- the formers' environment, its extension, the walk's context
@@ -295,6 +297,7 @@ theorem genRun_nodeFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
   obtain ⟨tyC₁, hfam₁, hsp₁⟩ := familyKeyCheck_inv hfR hkty
   have hr : Res env₁ cv.type := (hS₁.wf.consts _ (ConLeche.Env.find?_mem hfI₁)).2.2.1
   have hfamC' := (familyTelescope_ext hx caps hr).trans hfam₁
+  rw [← ConLeche.OpsW.familyTelescope_eq (ops := ops)] at hfamC
   rw [hfamC] at hfamC'
   obtain rfl : tyC = tyC₁ := Except.ok.inj hfamC'
   obtain ⟨cvI, capsI, tyI, hfI, hfamI, hFI⟩ := ConLeche.nestInstType_inv hnI
@@ -313,18 +316,12 @@ theorem genRun_nodeFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
   have hgood : ∀ a ∈ t.key.ds, ∀ l ∈ a.fvarLeaves,
       Res env₁ l.2 ∧ l.2.looseBVarsBounded 0 = true := fun a ha l hl =>
     stackLeaf_good hS₁ hfindR hbase (hleaf t ht).1 l ((hleaf t ht).2 a ha l hl)
-  have certs₁ := checkSpineAt_certs hsp₁
-  have hdsR : ∀ a ∈ t.key.ds, Res env₁ a := fun a ha => by
-    obtain ⟨ta, hta⟩ := CertsF.infer certs₁ a ha
-    exact res_of_rnf (Infer.rnf hta rfl) fun l hl => (hgood a ha l hl).1
+  have hdsR : ∀ a ∈ t.key.ds, Res env₁ a :=
+    ConLeche.OpsW.spine_res hsp₁ fun a ha l hl => (hgood a ha l hl).1
   have hRT : Res env₁ (tyC.instantiateLevelParams cv.levelParams t.key.lvls) :=
     res_inst _ _ (familyTelescope_res hx₁ hr hfam₁)
-  -- the key at the constructors' environment
-  have hspC : ConLeche.checkSpineAt (pureOps .verified)
-      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) d
-      (tyC.instantiateLevelParams cv.levelParams t.key.lvls) t.key.ds = .ok () :=
-    (checkSpineAt_ext hx _ _ hRT hdsR).trans hsp₁
-  have certsC := checkSpineAt_certs hspC
+  -- the key at the constructors' model
+  have certsC := hoffC.sub hx hRT hdsR hsp₁ ψ
   -- the member's recorded block
   obtain ⟨D, hD, hDn⟩ := posNodeOk_blk hcovC hfind (hok t ht)
   obtain ⟨mm, hmm, hmem⟩ := lfp_mem_names hcovC hD (hDn _ hn)
@@ -342,7 +339,7 @@ theorem genRun_nodeFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
     ⟨ConLeche.Expr.WScoped.of_not_hasFvar hcl, hbcl, fun l hl => by
       rw [hnl] at hl; exact absurd hl List.not_mem_nil⟩
   -- the certificates on values, at the true valuation
-  obtain ⟨-, hpeel⟩ := Rules.certsF_sound mC (rulesInputsS_of mC hoffC ψ) certsC hfrT
+  obtain ⟨-, hpeel⟩ := certsC hfrT
     (fun a ha => ⟨(hdsW a ha).1, (hdsW a ha).2, fun l hl => (hgood a ha l hl).2⟩)
     (nodeVal mC.M ψ R.ctx t.occ xs) (fun l hl => by rw [hnl] at hl; exact absurd hl List.not_mem_nil)
     (hplace t ht) (hsem (nodeVal mC.M ψ R.ctx t.occ xs) ρ₀).1.1
@@ -358,29 +355,29 @@ after `genRun_nodeKeyFit` and `genRun_nodeFamFit`): at the run's classes, every 
 generator's prefix telescope, at every node list of walk nodes with their stacks' leaves
 (`NodeLeafOk`), the list's facts (`NodeListFacts`) and the keys placed at their true
 valuations (`NodeKeyPlaced`). -/
-theorem genRun_nodeFrameTie_placed (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem genRun_nodeFrameTie_placed (m : EnvModel V env) (hoff : OpsAt ops env m.M)
     (hcov : LfpCover m []) (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (hagC : AgreeOn env m.M mC.M)
-    (hoffC : OffBase (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M)
+    (hoffC : OpsAt ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M)
     (hcovC : LfpCover mC []) (DB : LfpDatum V) {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (h0 : 0 < out.length) (ψ : Name → Nat) {xs : List V}
     (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs) {ns : List PosTree}
     (hF : NodeListFacts mC R.ctx ns)
-    (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t)
-    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk (pureOps .verified) env₁ R.ctx t)
+    (hok : ∀ t ∈ ns, PosNodeOk ops env₁ R.ctx t)
+    (hleaf : ∀ t ∈ ns, ConLeche.NodeLeafOk ops env₁ R.ctx t)
     (hplace : ∀ t ∈ ns, NodeKeyPlaced mC.M ψ t (nodeVal mC.M ψ R.ctx t.occ xs)) :
-    NodeFrameTie (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC R.ctx p₁
+    NodeFrameTie ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC R.ctx p₁
       (p₁.formers.map ConstantVal.type)
       (genCls mC.M ψ R.g R.rd DB Dc mc cvc) (fun c => R.g.cls.getD (genClsOf R.rd c) default)
       ns ψ xs out.length := by

@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.RecStage
 public import ConLeche.Verify.Inductives.ClassGenScope
@@ -44,6 +45,9 @@ What the record asks of it:
 -/
 
 namespace ConLeche
+
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## The pre-pass's classes have motives -/
 
@@ -132,13 +136,13 @@ class's index count, the family's elimination level. -/
 /-- **The run at one recursor**: its class, its generated (stored)
 constant and type run, its stored entry and its rules' run. -/
 theorem genRecRun_at
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {i : Nat} {rc : RecShape} (hrc : p.recs[i]? = some rc) :
     ∃ c cvG rhss, R.rd.recCls[i]? = some c ∧ R.cvGs[i]? = some cvG ∧
-      Nonempty (ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc c cvG) ∧
+      Nonempty (ClassRecTyRun ops (mkFEnv envC) R.g p.k rc c cvG) ∧
       out[i]? = some (cvG, R.Ms.getD c default, rhss) ∧
-      classRulesOk (pureOps .verified) (mkFEnv envC)
+      classRulesOk ops (mkFEnv envC)
         (classFeR p R.Ms R.cvGs R.rd.recCls (mkFEnv envC)) R.g
         (classRecOf R.rd.recCls R.cvGs) cvG
         c (R.ctors.getD c []) = .ok rhss ∧
@@ -157,7 +161,7 @@ theorem genRecRun_at
 
 /-- The large-elimination guard of the run, read at the plain block. -/
 theorem genRecRun_small
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     (hL : p.large = true) : ConLeche.blockLargeElimAllowed p false = true := by
   have h := R.helim
@@ -170,10 +174,10 @@ theorem genRecRun_small
 prefix is the shared prefix's length, and the stored type (the generated
 one, `classConstOk`) is a telescope over the shared prefix. -/
 theorem genRecTy_shape
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     (hg : ClassGenScoped R.g) {c : Nat} {rc : RecShape} {cvG : ConstantVal}
-    (T : ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc c cvG) :
+    (T : ClassRecTyRun ops (mkFEnv envC) R.g p.k rc c cvG) :
     rc.rP = R.pre.length ∧ ∃ Y B, cvG.type = closeTelescope (R.pre ++ Y) 0 B := by
   have htype : cvG.type = T.gty := T.type_eq
   have hpl : R.pre.length = p.nP + R.rd.slots.length :=
@@ -190,15 +194,15 @@ with the generated type under the record's name and level parameters
 `mI + 1` binders, its conclusion is sorted at the family's elimination
 level, and it is a telescope over the shared prefix. -/
 theorem genRecTy_run
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     (hg : ClassGenScoped R.g) {i c : Nat} {rc : RecShape}
     {cvG : ConstantVal}
     (hrc : p.recs[i]? = some rc) (_hc : R.rd.recCls[i]? = some c)
-    (T : ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc c cvG) :
+    (T : ClassRecTyRun ops (mkFEnv envC) R.g p.k rc c cvG) :
     rc.rP = R.pre.length ∧
     (∃ Y B, cvG.type = closeTelescope (R.pre ++ Y) 0 B) ∧
-    Nonempty (RecTyGen .verified envC p false i rc cvG (R.Ms.getD c default).nIdx
+    Nonempty (RecTyGen ops envC p false i rc cvG (R.Ms.getD c default).nIdx
       (structElimLevel p.elim p.large)) := by
   have hcv := ConLeche.classConstOk_checked T.hcv
   have htype : cvG.type = T.gty := T.type_eq
@@ -237,10 +241,10 @@ syntactically, every rule the generated one, stored as generated.
   generator lemmas take throughout (`classGenRecTy_spec`, the prefix's
   motive entry), a fact of the run's earlier binds (`genScoped_of_run`). -/
 theorem recStage_of_gen
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     (hg : ClassGenScoped R.g) :
-    RecStageG .verified envC p (tgtRs out) := by
+    RecStageG ops envC p (tgtRs out) := by
   have hcvGs := R.hcvGs
   have hrules := R.hrules
   obtain ⟨hlenG, hallG⟩ := ConLeche.classRecTysOk_run hcvGs
@@ -261,9 +265,9 @@ theorem recStage_of_gen
   -- the run at a stored index
   have hat : ∀ i, i < p.recs.length → ∃ rc c cvG rhss, p.recs[i]? = some rc ∧
       R.rd.recCls[i]? = some c ∧ R.cvGs[i]? = some cvG ∧
-      Nonempty (ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc c cvG) ∧
+      Nonempty (ClassRecTyRun ops (mkFEnv envC) R.g p.k rc c cvG) ∧
       out[i]? = some (cvG, R.Ms.getD c default, rhss) ∧
-      classRulesOk (pureOps .verified) (mkFEnv envC)
+      classRulesOk ops (mkFEnv envC)
         (classFeR p R.Ms R.cvGs R.rd.recCls (mkFEnv envC)) R.g
         (classRecOf R.rd.recCls R.cvGs) cvG
         c (R.ctors.getD c []) = .ok rhss ∧
@@ -401,12 +405,12 @@ theorem recStage_of_gen
     have hout := Q.hout
     subst hout
     have hres := Q.hres
-    obtain ⟨tyR, htyR⟩ : ∃ t, (pureOps .verified).inferType
+    obtain ⟨tyR, htyR⟩ : ∃ t, ops.inferType
         (classFeR p R.Ms R.cvGs R.rd.recCls (mkFEnv envC)).env 0 rhs' = .ok t :=
       ⟨_, Q.htyR⟩
     rw [hfeR] at hres
     simp only [ConLeche.constsResolveF_eq] at hres
-    rw [hfeR, ConLeche.mkFEnv_env, ConLeche.pureOps_inferType] at htyR
+    rw [hfeR, ConLeche.mkFEnv_env] at htyR
     exact ⟨rc, hrc, ⟨Q.hbv, Q.hfv, by rw [← E.lps_eq]; exact Q.hlp, hres, ⟨_, htyR⟩⟩⟩
 
 end Stage

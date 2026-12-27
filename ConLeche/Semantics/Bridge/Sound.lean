@@ -31,7 +31,7 @@ cannot read never installs (its error is the check's), so its arm is
 def DeclIndRunDispatchK (env : Env)
     (block : List ConstantInfo) (nP : Nat) (env₂ : Env) : Prop :=
   match ConLeche.readBlock nP block with
-  | .ok p => BlockRun env block p env₂
+  | .ok p => BlockRun (pureOps .verified) env block p env₂
   | .error _ => False
 
 /-- **The RUN bridge**: `checkDecl` → `DeclRun`, with the

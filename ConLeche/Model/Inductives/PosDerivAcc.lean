@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.PosOcc
 public import ConLeche.Model.Rules.Motive
 public import ConLeche.Verify.Inductives.PosDeriv
@@ -50,6 +51,8 @@ open ConLeche (Env Expr Name Level ConstantVal CheckM NestCtx NestKey NestHole N
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## The vocabulary -/
 
@@ -122,7 +125,7 @@ end Vocab
 judgments only containers reach prove, from their induction hypotheses.  `ok` is the container
 premise (the old `ContOk`: coverage and the walk context's sort at the level), read at a
 non-flat kind only. -/
-structure ContAccKit (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat) (ctx : NestCtx)
+structure ContAccKit (ops : ConLeche.CheckerOps ConLeche.CheckM) (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat) (ctx : NestCtx)
     (env : Env) where
   ok : Prop
   frameJ : List NestHole → List Level → List Expr → List (Name × Expr) → Prop
@@ -140,10 +143,10 @@ structure ContAccKit (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat)
     (∀ x ∈ wt.getAppArgs.drop nPc, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) →
     (∀ x ∈ wt.getAppArgs.take nPc, x.bvarB = 0 ∧ x.fvarB ≤ ctx.hiAt prog.length) →
     (∀ x ∈ wt.getAppArgs.take nPc, Expr.WScoped (ctx.hiAt prog.length) x) →
-    ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env (ctx.hiAt prog.length)
+    ConLeche.nestInstType (m := CheckM) ctx ops env (ctx.hiAt prog.length)
       ⟨n, us, wt.getAppArgs.take nPc⟩ = .ok (nI, cty) →
     grp.head? = some (n, cty) → ConLeche.ProgScoped ctx prog →
-    PosD (pureOps .verified) env ctx (.frame prog us (wt.getAppArgs.take nPc) grp) ts →
+    PosD ops env ctx (.frame prog us (wt.getAppArgs.take nPc) grp) ts →
     frameJ prog us (wt.getAppArgs.take nPc) grp → ok →
     ctx.hiAt prog.length ≤ dep → Frame dep wt →
     ∀ {P : (Nat → V) → Prop} {R : FrameRel V}, FrameDom M φ P wt → HoleRelA w ctx prog P R →
@@ -159,10 +162,10 @@ structure ContAccKit (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat)
     (∀ x ∈ wt.getAppArgs.drop nPc, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) →
     (∀ x ∈ wt.getAppArgs.take nPc, x.bvarB = 0 ∧ x.fvarB ≤ ctx.hiAt 0) →
     (∀ x ∈ wt.getAppArgs.take nPc, Expr.WScoped (ctx.hiAt 0) x) →
-    ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env (ctx.hiAt prog.length)
+    ConLeche.nestInstType (m := CheckM) ctx ops env (ctx.hiAt prog.length)
       ⟨n, us, wt.getAppArgs.take nPc⟩ = .ok (nI, cty) →
     n ∈ grp.map (·.1) →
-    PosD (pureOps .verified) env ctx (.frame [] us (wt.getAppArgs.take nPc) grp) ts →
+    PosD ops env ctx (.frame [] us (wt.getAppArgs.take nPc) grp) ts →
     frameJ [] us (wt.getAppArgs.take nPc) grp → ok →
     ctx.hiAt prog.length ≤ dep → Frame dep wt →
     ∀ {P : (Nat → V) → Prop} {R : FrameRel V}, FrameDom M φ P wt → HoleRelA w ctx prog P R →
@@ -175,14 +178,14 @@ structure ContAccKit (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat)
       (grp.headD default).1 ≠ ConLeche.quotName) →
     (∃ L, ConLeche.nestContainer ctx (grp.headD default).1 = some (ds.length, L)) →
     (grp.map (·.1)).Nodup →
-    (∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env
+    (∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx ops env
       (ctx.hiAt prog.length) ⟨p.1, us, ds⟩ = .ok (nI, p.2)) →
     (∀ p ∈ grp.tail, (ConLeche.nestBlockOf ctx (grp.headD default).1).contains p.1 = true) →
     grp.map (·.1) = (grp.headD default).1 :: ConLeche.nestFrameMates ctx (grp.headD default).1 →
     ConLeche.groupCtors ctx ds.length (grp.map (·.1)) = some ctors →
-    (∀ p ∈ grp, ConLeche.familyKeyCheck (pureOps .verified) env ctx.find?
+    (∀ p ∈ grp, ConLeche.familyKeyCheck ops env ctx.find?
       (ctx.hiAt prog.length) p.1 us ds = .ok ()) →
-    PosD (pureOps .verified) env ctx
+    PosD ops env ctx
       (.ctors ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
         (ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
         (ConLeche.grpHoles (ctx.hiAt prog.length) grp) ctors) ts →
@@ -200,14 +203,14 @@ structure ContAccKit (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat)
     ConLeche.Name.nodup cv.levelParams = true →
     ConLeche.nestCrest names us ds holes (cv.type.instantiateLevelParams cv.levelParams us)
       = some crest →
-    (pureOps .verified).inferType env hi crest = .ok ty →
-    (pureOps .verified).ensureSort env hi ty = .ok sv →
-    PosD (pureOps .verified) env ctx (.tele prog hi nF 0 crest ks nds cur) ts →
+    ops.inferType env hi crest = .ok ty →
+    ops.ensureSort env hi ty = .ok sv →
+    PosD ops env ctx (.tele prog hi nF 0 crest ks nds cur) ts →
     ((List.range nF).any fun i => ks.getD i .ordinary != .ordinary &&
       ConLeche.structUsedLater (ConLeche.closeTelescope nds hi cur) 0 i) = false →
     ConLeche.nestResHead cur = true →
     cur.getAppArgs.all (fun x => !x.nestOcc ctx.names ctx.nP hi) = true →
-    PosD (pureOps .verified) env ctx (.ctors prog hi us ds names holes cs) ts' →
+    PosD ops env ctx (.ctors prog hi us ds names holes cs) ts' →
     TeleAccJ M φ w ctx ok prog hi nF 0 crest ks nds cur →
     ctorsJ prog hi us ds names holes cs →
     ctorsJ prog hi us ds names holes ((cv, nF) :: cs)
@@ -219,13 +222,13 @@ structure ContAccKit (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat)
     (∀ x ∈ ds, x.bvarB = 0 ∧ x.fvarB ≤ ctx.hiAt 0) →
     (∀ x ∈ ds, Expr.WScoped (ctx.hiAt 0) x) → (∀ x ∈ ds, ConLeche.SeedLeaves ctx x) →
     n ∈ grp.map (·.1) →
-    PosD (pureOps .verified) env ctx (.frame [] us ds grp) ts →
+    PosD ops env ctx (.frame [] us ds grp) ts →
     frameJ [] us ds grp → seedJ ⟨n, us, ds⟩
 
 /-- **The kit of a block with no container field**: no container rule is reached (`ok` is
 `False`), the container judgments prove nothing. -/
-def ContAccKit.flat (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat) (ctx : NestCtx)
-    (env : Env) : ContAccKit M φ w ctx env where
+def ContAccKit.flat (ops : ConLeche.CheckerOps ConLeche.CheckM) (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat) (ctx : NestCtx)
+    (env : Env) : ContAccKit ops M φ w ctx env where
   ok := False
   frameJ _ _ _ _ := True
   ctorsJ _ _ _ _ _ _ _ := True
@@ -239,7 +242,7 @@ def ContAccKit.flat (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat) 
 
 /-- **What a derivation proves** (the old `AccJ`). -/
 @[expose] def AccJ {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ctx : NestCtx}
-    {env : Env} (K : ContAccKit M φ w ctx env) : PosJ → Prop
+    {env : Env} (K : ContAccKit ops M φ w ctx env) : PosJ → Prop
   | .field prog dep _ e k nf => FieldAcc M φ w ctx K.ok prog dep e k nf
   | .tele prog base nF j cur ks nds res => TeleAccJ M φ w ctx K.ok prog base nF j cur ks nds res
   | .ctors prog hi us ds names holes cs => K.ctorsJ prog hi us ds names holes cs
@@ -255,11 +258,11 @@ variable {M : Name → List Nat → V} {φ : Name → Nat}
 /-- **The whnf step**: the reduct is framed, adds no leaf, and at every frame of the subject is
 a graded type of the same value (a type is never the point). -/
 theorem whnf_stepS {env : Env} (hred : RedSound M φ env) {dep : Nat} {e wt : Expr}
-    (hw : (pureOps .verified).whnf env dep e = .ok wt) (hfr : Frame dep e)
+    (hw : ops.whnf env dep e = .ok wt) (hfr : Frame dep e)
     {P : (Nat → V) → Prop} (hP : FrameDom M φ P e) :
     Frame dep wt ∧ LeavesSub wt e ∧ FrameDom M φ P wt ∧
       ∀ σ, P σ → evalF M φ e σ = evalF M φ wt σ := by
-  have hw' : ConLeche.whnf .verified false env dep e = .ok wt := hw
+  have hw' := ConLeche.OpsW.pure hw
   obtain ⟨hfw, hsub, hs⟩ := hred (ConLeche.Rules.whnf_bridge hw') hfr
   have h : ∀ σ, P σ → WellDenoted M φ σ ρ₀ wt ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ wt :=
     fun σ hσ => hs σ (hP σ hσ).1 (hP σ hσ).2.1 (hP σ hσ).2.2.ne_pt
@@ -346,8 +349,8 @@ set_option maxHeartbeats 800000 in
 positivity derivation reads accessibly in the holes, by induction on the derivation, the
 container cases by the kit. -/
 theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ctx : NestCtx}
-    {env : Env} (K : ContAccKit M φ w ctx env) (hred : RedSound M φ env) :
-    ∀ {j : PosJ} {ts : List PosTree}, PosD (pureOps .verified) env ctx j ts → AccJ K j := by
+    {env : Env} (K : ContAccKit ops M φ w ctx env) (hred : RedSound M φ env) :
+    ∀ {j : PosJ} {ts : List PosTree}, PosD ops env ctx j ts → AccJ K j := by
   intro j ts h
   induction h with
   | @const prog dep kb e wt hw hocc =>
@@ -466,9 +469,9 @@ graded type: every field accessible under the earlier ones, each bound reading o
 output's non-hole levels and the parameters, the result's indices hole-free — the kit's `ok`
 needed only when some field's kind is not flat. -/
 theorem memberCtorD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ctx : NestCtx}
-    {env : Env} (K : ContAccKit M φ w ctx env) (hred : RedSound M φ env) {nF : Nat}
+    {env : Env} (K : ContAccKit ops M φ w ctx env) (hred : RedSound M φ env) {nF : Nat}
     {crest cur : Expr} {ks : List NestFieldKind} {nds : List Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
+    (htele : PosD ops env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
     (hhead : ConLeche.nestResHead cur = true)
     (hok : cur.getAppArgs.all (fun a => !a.nestOcc ctx.names ctx.nP (ctx.hiAt 0)) = true)
     (hcov : (∃ k ∈ ks, k.flat = false) → K.ok) (hfr : Frame (ctx.hiAt 0) crest)
@@ -490,14 +493,14 @@ kit. -/
 theorem memberCtorD_accS_flat {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat}
     {ctx : NestCtx} {env : Env} (hred : RedSound M φ env) {nF : Nat} {crest cur : Expr}
     {ks : List NestFieldKind} {nds : List Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
+    (htele : PosD ops env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
     (hhead : ConLeche.nestResHead cur = true)
     (hok : cur.getAppArgs.all (fun a => !a.nestOcc ctx.names ctx.nP (ctx.hiAt 0)) = true)
     (hflat : ∀ k ∈ ks, k.flat = true) (hfr : Frame (ctx.hiAt 0) crest)
     {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom M φ P crest)
     (hR : HoleRelA w ctx [] P R) :
     PiAccThen M φ w ctx [] (ResultIdxConst M φ) nF (ctx.hiAt 0) nds R crest :=
-  memberCtorD_acc (ContAccKit.flat M φ w ctx env) hred htele hhead hok
+  memberCtorD_acc (ContAccKit.flat ops M φ w ctx env) hred htele hhead hok
     (fun ⟨k, hk, hf⟩ => by rw [hflat k hk] at hf; exact Bool.noConfusion hf) hfr hP hR
 
 /-- **The member constructor's fields as a `TeleAccF`** (`teleAccF_of_piAccThen` at the walked
@@ -507,9 +510,9 @@ fields' smallness along the relation (`hsm`, the fields' sizes).  This is the sh
 `LfpDatum.fitAcc_of_teleAccF`'s `htele` takes, once the bounds' `MentP` is read as `TMent`
 (U4, the Block side). -/
 theorem memberCtorD_teleAccF {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat}
-    {ctx : NestCtx} {env : Env} (K : ContAccKit M φ w ctx env) (hred : RedSound M φ env)
+    {ctx : NestCtx} {env : Env} (K : ContAccKit ops M φ w ctx env) (hred : RedSound M φ env)
     {nF : Nat} {crest cur : Expr} {ks : List NestFieldKind} {nds : List Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
+    (htele : PosD ops env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
     (hhead : ConLeche.nestResHead cur = true)
     (hok : cur.getAppArgs.all (fun a => !a.nestOcc ctx.names ctx.nP (ctx.hiAt 0)) = true)
     (hcov : (∃ k ∈ ks, k.flat = false) → K.ok) (hfr : Frame (ctx.hiAt 0) crest)

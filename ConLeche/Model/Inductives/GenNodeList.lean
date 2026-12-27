@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenRecAssembly
 public import ConLeche.Model.Inductives.GenRecStage
 import ConLeche.Verify.Inductives.NestScope
@@ -38,6 +39,9 @@ open ConLeche.Verify
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape BlockShape TargetMajor
   ClassGen ClassCtor ClassRead FEnv GenRecRun ClassKey ClassSlot ClassMajorRun NestCtx
   NestCtorNf NestFieldKind NestState pureOps mkFEnv)
+
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## The pre-pass's classes -/
 
@@ -94,13 +98,13 @@ theorem classSeeds_mem' {ctx : NestCtx} {holes : List Expr} {Ms : List TargetMaj
 
 /-- **An outside class, checked as a major**: `TargetMajorRun`'s outside
 arm (`TargetTyEntry.outside_of`'s shape). -/
-theorem _root_.ConLeche.ClassMajorRun.outside_of {mode : CheckMode} {fe : FEnv} {p : BlockShape} {pfvs : List Expr} {key : ClassKey}
-    {M : TargetMajor} (C : ClassMajorRun mode fe p pfvs key M)
+theorem _root_.ConLeche.ClassMajorRun.outside_of {ops : CheckerOps CheckM} {fe : FEnv} {p : BlockShape} {pfvs : List Expr} {key : ClassKey}
+    {M : TargetMajor} (C : ClassMajorRun ops fe p pfvs key M)
     (hM : M.member = none) :
     ∃ sI, p.memberNames.findIdx? (· == M.ind) = none ∧ M.ind ≠ ConLeche.quotName ∧
       ConLeche.targetCtorsOf fe M.ind = some (M.nPc, M.ctors) ∧ M.ds.length = M.nPc ∧
       (∀ x ∈ M.ds, x.bvarB = 0 ∧ x.fvarB ≤ p.nP) ∧
-      ConLeche.targetOutsideInst (pureOps mode) fe M.ind M.lvls M.ds = .ok (M.nIdx, sI) ∧
+      ConLeche.targetOutsideInst ops fe M.ind M.lvls M.ds = .ok (M.nIdx, sI) ∧
       M.pfvs = pfvs := by
   obtain ⟨major, -⟩ := C
   cases major with
@@ -109,8 +113,8 @@ theorem _root_.ConLeche.ClassMajorRun.outside_of {mode : CheckMode} {fe : FEnv} 
     exact ⟨sI, ht, hnq, hct, hl, hsc, hinst, rfl⟩
 
 /-- A class's parameter openers are the run's canonical parameters. -/
-theorem _root_.ConLeche.ClassMajorRun.pfvs_eq {mode : CheckMode} {fe : FEnv} {p : BlockShape} {pfvs : List Expr} {key : ClassKey}
-    {M : TargetMajor} (C : ClassMajorRun mode fe p pfvs key M) : M.pfvs = pfvs := by
+theorem _root_.ConLeche.ClassMajorRun.pfvs_eq {ops : CheckerOps CheckM} {fe : FEnv} {p : BlockShape} {pfvs : List Expr} {key : ClassKey}
+    {M : TargetMajor} (C : ClassMajorRun ops fe p pfvs key M) : M.pfvs = pfvs := by
   obtain ⟨major, -⟩ := C
   cases major <;> rfl
 
@@ -121,7 +125,7 @@ variable {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool}
 
 /-- A stored recursor's class has a motive: it indexes the run's classes. -/
 theorem genRecCls_lt
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) {i c : Nat} (hc : R.rd.recCls[i]? = some c) :
     c < R.Ms.length ∧ R.Ms.length = R.Ms₀.length ∧ R.Ms₀.length = R.rd.classes.length := by
   obtain ⟨s, hs⟩ := ConLeche.classRead_recCls_motive R.hrd c (List.mem_of_getElem? hc)
@@ -134,16 +138,16 @@ theorem genRecCls_lt
   exact ⟨by omega, hl1, hl0⟩
 
 theorem genOut_cls
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) {i : Nat} (hi : i < out.length) :
     ∃ rc cls cvG rhss M₀ nfs, p.recs[i]? = some rc ∧ R.rd.recCls[i]? = some cls ∧
       cls < R.Ms.length ∧ R.Ms₀[cls]? = some M₀ ∧
       R.Ms[cls]? = some { M₀ with nfs := nfs } ∧
       out[i]? = some (cvG, { M₀ with nfs := nfs }, rhss) ∧
-      Nonempty (ConLeche.ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc cls cvG) ∧
-      Nonempty (ClassMajorRun .verified (mkFEnv envC) p R.ctx.params
+      Nonempty (ConLeche.ClassRecTyRun ops (mkFEnv envC) R.g p.k rc cls cvG) ∧
+      Nonempty (ClassMajorRun ops (mkFEnv envC) p R.ctx.params
         (R.keys.getD cls default) M₀) ∧
-      ConLeche.targetMajorNfs (pureOps .verified) envC p (p.formers.map (·.type))
+      ConLeche.targetMajorNfs ops envC p (p.formers.map (·.type))
         M₀.pfvs M₀.lvls M₀.ds M₀.ctors R.st.ctorNfs.toList = .ok nfs := by
   have hlenO := (ConLeche.classRecsRulesOk_run R.hrules).1
   have hlenG := (ConLeche.classRecTysOk_run R.hcvGs).1
@@ -167,14 +171,14 @@ theorem genOut_cls
 
 /-- The same, at `tgtMajor`. -/
 theorem genTgtMajor
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) {i : Nat} (hi : i < (ConLeche.tgtRs out).length) :
     ∃ cls M₀ nfs, R.rd.recCls[i]? = some cls ∧ cls < R.Ms.length ∧ R.Ms₀[cls]? = some M₀ ∧
       R.Ms[cls]? = some { M₀ with nfs := nfs } ∧
       (out.getD i default).2.1 = { M₀ with nfs := nfs } ∧
-      Nonempty (ClassMajorRun .verified (mkFEnv envC) p R.ctx.params
+      Nonempty (ClassMajorRun ops (mkFEnv envC) p R.ctx.params
         (R.keys.getD cls default) M₀) ∧
-      ConLeche.targetMajorNfs (pureOps .verified) envC p (p.formers.map (·.type))
+      ConLeche.targetMajorNfs ops envC p (p.formers.map (·.type))
         M₀.pfvs M₀.lvls M₀.ds M₀.ctors R.st.ctorNfs.toList = .ok nfs := by
   have hi' : i < out.length := by simpa [ConLeche.tgtRs] using hi
   obtain ⟨-, cls, cvG, rhss, M₀, nfs, -, hc, hlt, hM₀, hMs, ho, -, hMR, hnfs⟩ := genOut_cls R hi'
@@ -182,9 +186,9 @@ theorem genTgtMajor
   simp [List.getD_eq_getElem?_getD, ho]
 
 /-- **A class checked as a MEMBER major**: `TargetMajorRun`'s member arm. -/
-theorem _root_.ConLeche.ClassMajorRun.member_of {mode : CheckMode} {fe : FEnv}
+theorem _root_.ConLeche.ClassMajorRun.member_of {ops : CheckerOps CheckM} {fe : FEnv}
     {p : BlockShape} {pfvs : List Expr}
-    {key : ClassKey} {M : TargetMajor} (C : ClassMajorRun mode fe p pfvs key M)
+    {key : ClassKey} {M : TargetMajor} (C : ClassMajorRun ops fe p pfvs key M)
     {m : Nat} (hM : M.member = some m) :
     p.memberNames.findIdx? (· == M.ind) = some m ∧ p.memberCtors[m]? = some M.ctors ∧
       M.lvls = p.lps.map .param ∧ M.ds = pfvs.take p.nP ∧ M.nPc = p.nP ∧ M.pfvs = pfvs ∧
@@ -199,7 +203,7 @@ theorem _root_.ConLeche.ClassMajorRun.member_of {mode : CheckMode} {fe : FEnv}
 
 /-- Every class's parameter openers are at most the block's parameters. -/
 theorem genMs_pfvs_len
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ConLeche.ClassGenScoped R.g) (t : Nat) :
     (R.Ms.getD t default).pfvs.length ≤ p.nP := by
   rw [List.getD_eq_getElem?_getD]
@@ -238,9 +242,9 @@ theorem genOutsideClass_reachedNode {envC envI : Env} (hwf : ConLeche.EnvWF envI
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)} {pos : NestState}
     {nested : Bool} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (hpos : ConLeche.PositivityRun (pureOps .verified) envI
+    (hpos : ConLeche.PositivityRun ops envI
       envI.find? pp kinds nfs pos)
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nested pos
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nested pos
       block out)
     (henvC : envC = ConLeche.consBlockCtors pp.nP pp.ctorGroups envI)
     (hheads : ∀ g ∈ pp.ctorGroups, ∀ c ∈ g.2, envI.find? c.1.name = none ∧
@@ -263,18 +267,18 @@ theorem genOutsideClass_reachedNode {envC envI : Env} (hwf : ConLeche.EnvWF envI
             pp.memberCtors[m]? = some cs ∧ cs[j]? = some ctor ∧
             nestCrest (pp.nestCtx fvsP envI.find?).names (pp.lps.map .param) fvsP holes
               ctor.1.type = some crest ∧
-            MemberCtorD (pureOps .verified) envI (pp.nestCtx fvsP envI.find?)
+            MemberCtorD ops envI (pp.nestCtx fvsP envI.find?)
               ctor.2 crest ks ((nfs.getD m []).getD j default) ts) ∨
-           ∃ key, PosD (pureOps .verified) envI (pp.nestCtx fvsP envI.find?)
+           ∃ key, PosD ops envI (pp.nestCtx fvsP envI.find?)
              (.seed key) ts) ∧
-          TreeRec (pureOps .verified) envI (pp.nestCtx fvsP envI.find?)
+          TreeRec ops envI (pp.nestCtx fvsP envI.find?)
             R.st.ctorNfs.toList ts ∧
           ∃ t, PosTree.Reached ts t ∧
-            ConLeche.PosNodeOk (pureOps .verified) envI (pp.nestCtx fvsP envI.find?) t ∧
-            NodeMajor envC pp (pp.formers.map (·.type))
+            ConLeche.PosNodeOk ops envI (pp.nestCtx fvsP envI.find?) t ∧
+            NodeMajor ops envC pp (pp.formers.map (·.type))
               (pp.nestCtx fvsP envI.find?) (out.getD c default).2.1 t := by
-  have hwsc : ∀ dep e w, (pureOps .verified).whnf envI dep e = .ok w → Expr.WScoped dep e →
-      Expr.WScoped dep w := fun dep e w hw hws => ConLeche.whnf_WScoped hwf hw hws
+  have hwsc : ∀ dep e w, ops.whnf envI dep e = .ok w → Expr.WScoped dep e →
+      Expr.WScoped dep w := fun dep e w hw hws => ConLeche.whnf_WScoped hwf (ConLeche.OpsW.pure hw) hws
   obtain ⟨cvTa0, fvsP, rest, holes, h1, h2, h3, hder⟩ :=
     ConLeche.checkBlockPositivity_deriv hwsc hpos
   have hctx : NestCtxOk (pp.nestCtx fvsP envI.find?) :=
@@ -326,7 +330,7 @@ theorem genOutsideClass_reachedNode {envC envI : Env} (hwf : ConLeche.EnvWF envI
   have hparams : ctx.params = fvsP := by rw [← hctxE]; rfl
   -- the classes as majors
   obtain ⟨hlenM₀, hallM₀⟩ := R.majors
-  have hMR : ∀ M ∈ R.Ms₀, ∃ key, Nonempty (ClassMajorRun .verified (mkFEnv envC)
+  have hMR : ∀ M ∈ R.Ms₀, ∃ key, Nonempty (ClassMajorRun ops (mkFEnv envC)
       pp R.ctx.params key M) := by
     intro M hM
     obtain ⟨i, hi⟩ := List.getElem?_of_mem hM
@@ -410,8 +414,8 @@ such node covers every live outside class. -/
 theorem nodeListCoverS_of_reached {V : Type _} [SetTheory V] {envC : Env} {ctx : NestCtx}
     {p : BlockShape} {formerTys : List Expr} {C : TgtCls V} {Mj : Nat → TargetMajor}
     {ns : List ConLeche.PosTree} {xs : List V} {K : Nat}
-    (h : ∀ c, c < K → (Mj c).member = none → ∃ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t) :
-    NodeListCover envC ctx p formerTys C Mj ns xs K :=
+    (h : ∀ c, c < K → (Mj c).member = none → ∃ t ∈ ns, NodeMajor ops envC p formerTys ctx (Mj c) t) :
+    NodeListCover ops envC ctx p formerTys C Mj ns xs K :=
   fun c hc hm _ => h c hc hm
 
 /-! ## The node list -/

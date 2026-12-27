@@ -728,7 +728,7 @@ theorem classStreamRecs_checked {mode : CheckMode} {fe : FEnv} :
 is checked at. -/
 theorem classMajor_ctors {env₁ : Env} {p : BlockShape} {pfvs : List Expr}
     {key : ClassKey} {M : TargetMajor}
-    (C : ClassMajorRun .verified (mkFEnv env₁) p pfvs key M) :
+    (C : ClassMajorRun (pureOps .verified) (mkFEnv env₁) p pfvs key M) :
     ∀ x ∈ M.ctors, (∃ ms ∈ p.members, x ∈ ms.ctors) ∨ (env₁.find? x.1.name).isSome = true := by
   cases C.major with
   | member I t ms hfn ht hms hpar nfs =>
@@ -787,7 +787,7 @@ theorem genRecCheck_out_ctors {env₁ : Env} {fe : FEnv} {p : BlockShape}
 
 /-- **An inductive block's record keeps the environment read-scoped.** -/
 theorem blockRun_scoped {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (hS : Scoped env) (hwf : EnvWF env₂) (h : BlockRun env block p₀ env₂)
+    (hS : Scoped env) (hwf : EnvWF env₂) (h : BlockRun (pureOps .verified) env block p₀ env₂)
     (hstrFp : (env₂.find? stringName).isSome = true →
       ∀ d ∈ strFootprint, (env₂.find? d).isSome = true) : Scoped env₂ := by
   obtain ⟨ms, -, hall, -, hR⟩ := h

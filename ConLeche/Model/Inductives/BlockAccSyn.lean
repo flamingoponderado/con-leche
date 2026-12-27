@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.BlockRun
 public import ConLeche.Verify.Inductives.PositivityInv
 public import ConLeche.Verify.Inductives.PosDerivInv
@@ -37,6 +38,9 @@ open ConLeche.Verify
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal CheckM NestCtx NestState
   NestFieldKind BlockShape instPisWith nestHoles openPisAtFvars pureOps)
+
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 namespace AccSyn
 
@@ -349,7 +353,7 @@ theorem checkBlockPositivity_derivS {env : Env} (hwf : ConLeche.EnvWF env)
     {p : BlockShape}
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
     {pos : ConLeche.NestState}
-    (hrun : ConLeche.PositivityRun (pureOps .verified) env env.find? p kinds nfs pos)
+    (hrun : ConLeche.PositivityRun ops env env.find? p kinds nfs pos)
     (hT : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false)
     (hcl : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
       (blkCtor p c j).1.type.hasFvar = false)
@@ -360,22 +364,22 @@ theorem checkBlockPositivity_derivS {env : Env} (hwf : ConLeche.EnvWF env)
       (∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length → ∃ ts,
         ConLeche.nestCrest (rootCtx p env).names (p.lps.map .param) (rootFvs p) (rootHoles p env)
             (blkCtor p c j).1.type = some (rootCrest p env c j) ∧
-          ConLeche.MemberCtorD (pureOps .verified) env (rootCtx p env)
+          ConLeche.MemberCtorD ops env (rootCtx p env)
             (blkCtor p c j).2 (rootCrest p env c j) ((kinds.getD c []).getD j [])
             ((nfs.getD c []).getD j default) ts ∧
-          (∃ ty u, (pureOps .verified).inferType env ((rootCtx p env).hiAt 0)
+          (∃ ty u, ops.inferType env ((rootCtx p env).hiAt 0)
               (rootCrest p env c j) = .ok ty ∧
-            (pureOps .verified).ensureSort env ((rootCtx p env).hiAt 0) ty = .ok u) ∧
+            ops.ensureSort env ((rootCtx p env).hiAt 0) ty = .ok u) ∧
           ((nfs.getD c []).getD j default).allLevelParamsDefined p.lps = true ∧
           (∃ xq sorts, openPisAtFvars (blkCtor p c j).2 ((nfs.getD c []).getD j default)
               ((rootCtx p env).hiAt 0) = some xq ∧
-            ConLeche.FieldSorts .verified env
+            ConLeche.FieldSorts ops env
               (Level.isEquiv p.resSort .zero) false p.resSort
               ((rootCtx p env).hiAt 0) xq.1 [] (blkCtor p c j).2 sorts) ∧
           (∃ A, ConLeche.nestCanonCrest (rootCtx p env).names (p.lps.map .param) p.nP
               (blkCtor p c j).1.type = some A ∧ A.nestOcc (rootCtx p env).names 0 0 = false) ∧
-          ConLeche.TreeRec (pureOps .verified) env (rootCtx p env) pos.ctorNfs.toList ts) ∧
-      ConLeche.CtorsRecRoot (pureOps .verified) env (rootCtx p env) (rootHoles p env)
+          ConLeche.TreeRec ops env (rootCtx p env) pos.ctorNfs.toList ts) ∧
+      ConLeche.CtorsRecRoot ops env (rootCtx p env) (rootHoles p env)
         pos.ctorNfs.toList p.memberCtors := by
   have hcl' : ∀ (c : Nat) (cs : List (ConstantVal × Nat)), p.memberCtors[c]? = some cs →
       ∀ (j : Nat) (ctor : ConstantVal × Nat), cs[j]? = some ctor → ctor.1.type.hasFvar = false := by
@@ -395,7 +399,7 @@ theorem checkBlockPositivity_derivS {env : Env} (hwf : ConLeche.EnvWF env)
     obtain rfl := Option.some.inj hj
     exact hlpsC c hck j hjl
   obtain ⟨cvTa0, fvsP, rest, holes, h1, h2, h3, h⟩ :=
-    ConLeche.checkBlockPositivity_deriv (fun dep e w hw hws => ConLeche.whnf_WScoped hwf hw hws)
+    ConLeche.checkBlockPositivity_deriv (fun dep e w hw hws => ConLeche.OpsW.wscoped hwf hw hws)
       hrun
   obtain ⟨cvTa0', fvsP', rest', holes', h1', h2', h3', hall⟩ :=
     ConLeche.checkBlockPositivity_inv_gen hrun hlps'

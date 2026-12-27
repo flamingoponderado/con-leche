@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenRecExtra
 import ConLeche.Model.Inductives.GenClsSem
 
@@ -28,6 +29,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ρ₀ σ₀)
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 section Core
 
@@ -63,7 +66,7 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
 the family's (`genTypeRows`), its prefix and major position the generator's
 (`GenRecRun.prefix_eq`). -/
 theorem genSpineS_of {Mc : Name → List Nat → V}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hg : ClassGenScoped R.g) {tys : Nat → Expr}
     (htys : ∀ c, c < out.length → tys c = (out.getD c default).1.type)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}

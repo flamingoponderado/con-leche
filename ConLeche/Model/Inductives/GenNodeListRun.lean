@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenNodeList
 public import ConLeche.Model.Inductives.BlockCtorsStage
 import ConLeche.Model.Inductives.BlockAcc
@@ -72,6 +74,8 @@ theorem PosTree.mem_forest_of_reached {ts : List PosTree} {t : PosTree}
 
 section Run
 
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {isRec : Bool}
   {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
   {nfs : List (List Expr)} {pos : ConLeche.NestState} {nb : Bool}
@@ -79,7 +83,7 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
 
 /-- **The constructors' install conses fresh names headed by members.** -/
 theorem genRun_heads
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss) :
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss) :
     ∀ g ∈ p₁.ctorGroups, ∀ c ∈ g.2, env₁.find? c.1.name = none ∧
       ∀ C, (ctorEntry C (.ctorInfo c.1 p₁.nP c.2 g.1)).isSome = true → C ∈ p₁.memberNames := by
   intro g hg ctor hctor
@@ -106,7 +110,7 @@ theorem genRun_heads
 
 /-- **The run's recursor majors are the classes'.** -/
 theorem genOut_major_eq {envC : Env}
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out) {c : Nat}
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out) {c : Nat}
     (hc : c < out.length) :
     (out.getD c default).2.1 = R.g.cls.getD (genClsOf R.rd c) default := by
   obtain ⟨-, cls, cvG, rhss, M₀, nfs', -, hcls, -, -, hMs, ho, -⟩ := genOut_cls R hc
@@ -117,18 +121,18 @@ theorem genOut_major_eq {envC : Env}
 /-- **Every outside class's node**, at the block install: reached in a derivation forest of the
 walk, so a node with a scoped stack, matching the class. -/
 theorem genRun_reachedNodes (hwf₁ : ConLeche.EnvWF env₁)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out) :
     R.ctx.find? = env₁.find? ∧
     ∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member = none →
-      ∃ t, PosNodeOk (pureOps .verified) env₁ R.ctx t ∧ ConLeche.ProgScB R.ctx t.occ ∧
-        NodeMajor (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁
+      ∃ t, PosNodeOk ops env₁ R.ctx t ∧ ConLeche.ProgScB R.ctx t.occ ∧
+        NodeMajor ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁
           (p₁.formers.map (·.type)) R.ctx (R.g.cls.getD (genClsOf R.rd c) default) t := by
   have hrun := rootRunS_of hwf₁ hInd hAt hlps hClps hCtors hPos
   have hT : ∀ cv ∈ p₁.formers, cv.type.hasFvar = false := by
@@ -161,7 +165,7 @@ theorem genRun_reachedNodes (hwf₁ : ConLeche.EnvWF env₁)
   obtain ⟨ts, hS, -, t, hR, hok, hNM⟩ := hall c hc hm
   have hroots : (∀ r ∈ ts, r.occ = []) ∧
       ∀ u ∈ PosTree.forest ts,
-        PosNodeOk (pureOps .verified) env₁ (p₁.nestCtx fvsP env₁.find?) u := by
+        PosNodeOk ops env₁ (p₁.nestCtx fvsP env₁.find?) u := by
     rcases hS with ⟨m0, cs0, j0, ctor0, crest0, ks0, -, -, -, hd⟩ | ⟨key, hd⟩
     · exact ConLeche.memberCtorD_nodes hd
     · exact ConLeche.seedD_nodes hd
@@ -174,6 +178,8 @@ end Run
 /-! ## A node's group lies in one recorded block -/
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- **The frame rule's group is its head's block.** -/
 theorem posD_frame_grp {ops : ConLeche.CheckerOps ConLeche.CheckM} {env : Env} {ctx : NestCtx}
@@ -238,8 +244,8 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
 /-- **The coverage at every class data and prefix** (`NodeListCover` does not read them). -/
 theorem genNodeListCover {envC : Env} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
     {C : TgtCls V} {Mj : Nat → TargetMajor} {ns : List PosTree} {K : Nat}
-    (h : ∀ c, c < K → (Mj c).member = none → ∃ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t)
-    (xs : List V) : NodeListCover envC ctx p formerTys C Mj ns xs K :=
+    (h : ∀ c, c < K → (Mj c).member = none → ∃ t ∈ ns, NodeMajor ops envC p formerTys ctx (Mj c) t)
+    (xs : List V) : NodeListCover ops envC ctx p formerTys C Mj ns xs K :=
   nodeListCoverS_of_reached h
 
 end List
@@ -261,17 +267,17 @@ both read at the prefix.  This is K.52 (the frame rule's `familyKeyCheck`, `keyC
 from the walk's frame valuation to the read-back at the constructors' model.  (Stated with a
 telescope of the class's own choosing: the recorded block's parameter telescope carries no
 `TeleTy` law, the family telescope does, `teleTy_of_WD`.) -/
-@[expose] def NodeKeyFit (envC : Env) (mC : EnvModel V envC) (ctx : NestCtx) (p : BlockShape)
+@[expose] def NodeKeyFit (ops : ConLeche.CheckerOps ConLeche.CheckM) (envC : Env) (mC : EnvModel V envC) (ctx : NestCtx) (p : BlockShape)
     (formerTys : List Expr) (C : TgtCls V) (Mj : Nat → TargetMajor) (ns : List PosTree)
     (ψ : Name → Nat) (xs : List V) (K : Nat) : Prop :=
-  ∀ c, c < K → ∀ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t → C.Live xs c →
+  ∀ c, c < K → ∀ t ∈ ns, NodeMajor ops envC p formerTys ctx (Mj c) t → C.Live xs c →
     ∃ (n : Nat) (T : ConLeche.SetTheory.Tower.TeleS V n), TeleTy T ∧
       FitsS T ((Mj c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀)) ∧
       FitsS T ((t.key.ds.map (nodeRb ctx t.occ)).map (eval mC.M ψ (prefixVal xs) ρ₀))
 
 /-- **The frame tie from the read-back key's fit** (`nodeFrameTieS_of`: the claims by
 `checkSound`). -/
-theorem nodeFrameTieS_keyFit (hoffC : OffBase envC mC.M)
+theorem nodeFrameTieS_keyFit (hoffC : OpsAt ops envC mC.M)
     (hpre : ∀ c, c < K →
       (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).Live xs c →
       (∀ (i : Nat) (x : Expr), (Mj c).pfvs[i]? = some x →
@@ -287,11 +293,11 @@ theorem nodeFrameTieS_keyFit (hoffC : OffBase envC mC.M)
       ∀ (n : Name) (t : Nat), p.memberNames.findIdx? (· == n) = some t →
         t < formerTys.length →
           hv.getD t empty = mC.M n ((p.lps.map Level.param).map (Level.eval ψ)))
-    (hkey : NodeKeyFit envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
+    (hkey : NodeKeyFit ops envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
       ns ψ xs K) :
-    NodeFrameTie envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns ψ
+    NodeFrameTie ops envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns ψ
       xs K :=
-  nodeFrameTieS_of (checkSound mC hoffC ψ).2.2.2.1 (checkSound mC hoffC ψ).2.2.1 hpre hholes
+  nodeFrameTieS_of (hoffC.cl ψ) hpre hholes
     hkey
 
 end Tie

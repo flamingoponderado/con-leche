@@ -3,6 +3,7 @@ module
 public import ConLeche.Verify.Inductives.PosNodes
 public import ConLeche.Verify.Inductives.NestContInv
 public import ConLeche.Verify.EnvWF
+public import ConLeche.Verify.Inductives.OpsW
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Inductives.ReplaceApps
@@ -107,14 +108,14 @@ theorem StackLeaf.nil {prog : List NestHole} {l : Nat × Expr}
 theorem StackOk.nil : StackOk ops env ctx [] := fun j hk h => by simp at h
 
 /-- A container's instance type has the key's leaves only. -/
-theorem nestInstType_leaves {mode : CheckMode} (henv : EnvWF env)
+theorem nestInstType_leaves [OpsW ops] (henv : EnvWF env)
     (hfind : ∀ n cv caps, ctx.find? n = some (.indInfo cv caps) → cv.type.hasFvar = false)
     {hi : Nat} {key : NestKey} {nI : Nat} {cty : Expr}
-    (h : nestInstType (m := CheckM) ctx (pureOps mode) env hi key = .ok (nI, cty)) :
+    (h : nestInstType (m := CheckM) ctx ops env hi key = .ok (nI, cty)) :
     ∀ l ∈ cty.fvarLeaves, ∃ x ∈ key.ds, l ∈ x.fvarLeaves := by
   obtain ⟨cvC, caps, tyC, hf, hfam, hF⟩ := nestInstType_inv h
   have hcl : tyC.hasFvar = false :=
-    familyTelescope_hasFvar (fun d e w hw he => whnf_WScoped henv hw he) hfam
+    familyTelescope_hasFvar (fun d e w hw he => OpsW.wscoped henv hw he) hfam
       (hfind _ _ _ hf)
   intro l hl
   rcases fvarLeaves_instPisWith hF.inst l hl with h' | h'
@@ -146,18 +147,18 @@ end Lemmas
 
 /-- **Every node of a derivation has its stack's key leaves** (see the module docstring): the
 walk's environment well formed, its containers' types and constructor types closed. -/
-theorem posD_leafOk {mode : CheckMode} {env : Env} {ctx : NestCtx} (henv : EnvWF env)
+theorem posD_leafOk {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : NestCtx} (henv : EnvWF env)
     (hfind : ∀ n cv caps, ctx.find? n = some (.indInfo cv caps) → cv.type.hasFvar = false)
     (hcl : ∀ C nP L, nestContainer ctx C = some (nP, L) → ∀ x ∈ L, x.1.type.hasFvar = false) :
-    ∀ {J : PosJ} {ts : List PosTree}, PosD (pureOps mode) env ctx J ts →
-      J.LeafOk (pureOps mode) env ctx ts := by
+    ∀ {J : PosJ} {ts : List PosTree}, PosD ops env ctx J ts →
+      J.LeafOk ops env ctx ts := by
   intro J ts h
   induction h with
   | const => intro _ _ _ t ht; exact nomatch ht
   | @pi prog dep kb e a b k nb ts hw hocc ha hb ih =>
     intro hS hd hl
     refine ih hS (by omega) fun l hl' hlt => ?_
-    have hwl := whnf_fvarLeaves henv hw
+    have hwl := OpsW.leaves henv hw
     rcases Expr.fvarLeaves_instantiate1 b 0 hl' with h | h
     · exact hl l (hwl l (by simp only [Expr.fvarLeaves, List.mem_append]; exact Or.inr h)) hlt
     · simp only [Expr.fvarLeaves, List.mem_cons] at h
@@ -169,8 +170,8 @@ theorem posD_leafOk {mode : CheckMode} {env : Env} {ctx : NestCtx} (henv : EnvWF
   | @contNew prog dep kb e w n us L nPc nI cty grp ts hw hocc hfn hnm hq hlen hquot hidx hds hdsw
       hnI hhead hsc hfr ih =>
     intro hS hd hl
-    have hwl := whnf_fvarLeaves henv hw
-    have hkl : ∀ x ∈ w.getAppArgs.take nPc, ∀ l ∈ x.fvarLeaves, StackLeaf (pureOps mode) env ctx
+    have hwl := OpsW.leaves henv hw
+    have hkl : ∀ x ∈ w.getAppArgs.take nPc, ∀ l ∈ x.fvarLeaves, StackLeaf ops env ctx
         prog l := fun x hx l hlx =>
       hl l (hwl l (fvarLeaves_getAppArgs (List.mem_of_mem_take hx) l hlx))
         (Expr.WScoped_leaves x (hdsw x hx) l hlx).1
@@ -182,9 +183,9 @@ theorem posD_leafOk {mode : CheckMode} {env : Env} {ctx : NestCtx} (henv : EnvWF
   | @contHit prog dep kb e w n us L nPc nI cty grp ts hw hocc hfn hnm hq hlen hquot hidx hds
       hdsw hnI hmem hfr ih =>
     intro hS hd hl
-    have hwl := whnf_fvarLeaves henv hw
+    have hwl := OpsW.leaves henv hw
     have hkl : ∀ x ∈ w.getAppArgs.take nPc, ∀ l ∈ x.fvarLeaves,
-        StackLeaf (pureOps mode) env ctx [] l := fun x hx l hlx => by
+        StackLeaf ops env ctx [] l := fun x hx l hlx => by
       have hlt := (Expr.WScoped_leaves x (hdsw x hx) l hlx).1
       refine (hl l (hwl l (fvarLeaves_getAppArgs (List.mem_of_mem_take hx) l hlx))
         (Nat.lt_of_lt_of_le hlt (by simp [NestCtx.hiAt]))).nil hlt
@@ -199,7 +200,7 @@ theorem posD_leafOk {mode : CheckMode} {env : Env} {ctx : NestCtx} (henv : EnvWF
       simp [grpNews]
     -- the new stack's leaves and holes
     have hnew : ∀ (i : Nat) (hi : i < grp.length),
-        StackLeaf (pureOps mode) env ctx
+        StackLeaf ops env ctx
           ((grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
           (ctx.hiAt prog.length + i, grp[i].2) := by
       intro i hi
@@ -283,7 +284,7 @@ theorem posD_leafOk {mode : CheckMode} {env : Env} {ctx : NestCtx} (henv : EnvWF
         · exact hl l (by simp only [Expr.fvarLeaves, List.mem_append]; exact Or.inl h) hlt
   | @seed n us ds L grp ts hnm hquot hC hds hdsw hleaf hmem hfr ih =>
     intro ⟨hs, hhs⟩
-    have hkl : ∀ x ∈ ds, ∀ l ∈ x.fvarLeaves, StackLeaf (pureOps mode) env ctx [] l :=
+    have hkl : ∀ x ∈ ds, ∀ l ∈ x.fvarLeaves, StackLeaf ops env ctx [] l :=
       fun x hx l hl => Or.inl ⟨hs, hhs, hleaf x hx hs hhs l hl⟩
     intro t ht
     simp only [PosTree.forest, List.append_nil] at ht

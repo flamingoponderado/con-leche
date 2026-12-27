@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenWalkDomRun
 public import ConLeche.Model.Inductives.GenIndRun
 import ConLeche.Model.Inductives.BlockCtorsStage
@@ -61,6 +63,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal NestFieldKind PosD P
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-- The generator's declared fields of a constructor, opened at the rule prefix. -/
 @[expose] def genFvs (g : ClassGen) (x : ClassCtor) : List Expr :=
@@ -73,14 +77,14 @@ variable {V : Type w} [SetTheory V]
 /-- **The model-free reading of the recursive fields** (see the module docstring). -/
 @[expose] def GenWalkSyn {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (env₁ : Env) (p : BlockShape) (kinds : List (List (List NestFieldKind))) : Prop :=
   ∀ c, c < out.length → ∀ tc, (genCi R.g R.rd c).member = some tc →
   ∀ j (l : Nat) (r : Nat × Nat × Nat), (genCtorAt R.g R.rd c j).recs[l]? = some r →
   (genRecIdx R.rd r.2.1 < out.length →
     (genCi R.g R.rd (genRecIdx R.rd r.2.1)).member.isSome = true) →
   ∀ (ts : List PosTree) (nds : List Expr) (cur : Expr),
-    PosD (pureOps .verified) env₁ (rootCtx p env₁)
+    PosD ops env₁ (rootCtx p env₁)
       (.tele [] ((rootCtx p env₁).hiAt 0) (blkCtor p tc j).2 0 (rootCrest p env₁ tc j)
         ((kinds.getD tc []).getD j []) nds cur) ts →
     ∃ (t : Nat) (s : Nat → Expr) (N : Name) (lps : List Level) (params : List Expr)
@@ -137,18 +141,19 @@ theorem genWalkDomMemS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
     {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : NestState} {isorts : List (List Level)}
     {nb : Bool} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M]
+    (hoff : OpsAt ops env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (hagC : AgreeOn env m.M mC.M)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (hsyn : GenWalkSyn R env₁ p₁ kinds)
     (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
@@ -168,8 +173,9 @@ theorem genWalkDomMemS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   obtain ⟨hm, -, -, hnm₁, -, -⟩ := blockInds_keeps hInd
   have hnd₁ : p₁.memberNames.Nodup := by rw [hnm₁]; exact hnd
   obtain ⟨m₁, hag₁, -, hoff₁, hcov₁, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
+  replace hoff₁ : OpsAt ops env₁ m₁.M := opsAt m₁ hag₁ hoff₁
   have hrun := rootRunS_of m₁.wf hInd hAt hlps hClps hCtors hPos
-  let K : ∀ ψ : Name → Nat, ContAccKit m₁.M ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) env₁ :=
+  let K : ∀ ψ : Name → Nat, ContAccKit ops m₁.M ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) env₁ :=
     fun ψ => ContAccKit.nested m₁ ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁)
       (frameStepS_of (frameReadS_of m₁ hoff₁ ψ _ _))
   have hK : ∀ (ψ : Name → Nat) (c : Nat), c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
@@ -278,18 +284,19 @@ theorem genWalkDomBlkS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
     {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : NestState} {isorts : List (List Level)}
     {nb : Bool} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M]
+    (hoff : OpsAt ops env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (hagC : AgreeOn env m.M mC.M)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (hsyn : GenWalkSyn R env₁ p₁ kinds)
     (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
@@ -306,18 +313,19 @@ theorem genRun_ind_plain {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
     {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : NestState} {isorts : List (List Level)}
     {nb : Bool} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M]
+    (hoff : OpsAt ops env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (hagC : AgreeOn env m.M mC.M)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc
@@ -385,12 +393,12 @@ the members' names distinct. -/
 theorem genWalkSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
-    (hSF : ConLeche.Verify.StoredFacts env₁) (hrun : RootRun env₁ p kinds nfs pos)
+    (hSF : ConLeche.Verify.StoredFacts env₁) (hrun : RootRun ops env₁ p kinds nfs pos)
     (hTres : ∀ ms ∈ p.members, ms.cvT.type.constsResolve env₁ = true)
     (hCres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
       (blkCtor p c j).1.type.constsResolve env₁ = true)
     (hndN : p.memberNames.Nodup)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g)
     (hTbl : ∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB p.nP e.ty) :
     GenWalkSyn R env₁ p kinds := by
@@ -398,14 +406,14 @@ theorem genWalkSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : N
   have hwf := hrun.wf
   -- the walk's whnf keeps bvar-closedness, scoping and resolution
   have hx : ConLeche.Verify.EnvExt env₁ env₁ := .refl hSF
-  have hwb : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w →
+  have hwb : ∀ d e w, ops.whnf env₁ d e = .ok w →
       e.looseBVarsBounded 0 = true → w.looseBVarsBounded 0 = true :=
-    fun d e w hw he => ConLeche.whnf_looseBVars hwf hw he
-  have hws : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w → Expr.WScoped d e →
-      Expr.WScoped d w := fun d e w hw he => ConLeche.whnf_WScoped hwf hw he
-  have hwr : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w →
+    fun d e w hw he => ConLeche.whnf_looseBVars hwf (ConLeche.OpsW.pure hw) he
+  have hws : ∀ d e w, ops.whnf env₁ d e = .ok w → Expr.WScoped d e →
+      Expr.WScoped d w := fun d e w hw he => ConLeche.whnf_WScoped hwf (ConLeche.OpsW.pure hw) he
+  have hwr : ∀ d e w, ops.whnf env₁ d e = .ok w →
       e.constsResolve env₁ = true → w.constsResolve env₁ = true :=
-    fun d e w hw he => ((ConLeche.Verify.knot_ext .verified hx false).whnf d he).2 w hw
+    fun d e w hw he => ((ConLeche.Verify.knot_ext .verified hx false).whnf d he).2 w (ConLeche.OpsW.pure hw)
   -- the recursor's class and constructor
   obtain ⟨-, cls₀, cvG₀, rhss₀, M₀', nfs₀, -, hcl₀, -, -, hMs₀, ho₀, -, -, -⟩ := genOut_cls R hc
   obtain ⟨hlenC, hallC⟩ := ConLeche.classesCtors_run R.hctors
@@ -509,7 +517,7 @@ theorem genWalkSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : N
   have hdsE : M₀.ds = rootFvs p := by
     rw [hdsM, hparR, List.take_of_length_le (Nat.le_of_eq hlenP)]
   have hpfE : M₀.pfvs = rootFvs p := by rw [hpfM, hparR]
-  have hCM : ConLeche.targetClassMatch (pureOps .verified) envC p (p.formers.map (·.type))
+  have hCM : ConLeche.targetClassMatch ops envC p (p.formers.map (·.type))
       M₀.pfvs M₀.lvls M₀.ds ((rootCtx p env₁).lps.map .param) (rootCtx p env₁).params
       = .ok true := by
     have e1 : (rootCtx p env₁).lps = p.lps := rfl
@@ -726,17 +734,18 @@ theorem genWalkSynS_run {V : Type w} [SetTheory V] {env env₁ : Env} {p p₁ : 
     {isRec : Bool} {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : NestState} {nb : Bool} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m []) (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M]
+    (hoff : OpsAt ops env m.M) (hcov : LfpCover m []) (hN : NatFacts env)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out) :
     GenWalkSyn R env₁ p₁ kinds := by
   obtain ⟨hm, -, -, hnm₁, -, he⟩ := blockInds_keeps hInd
@@ -788,18 +797,19 @@ theorem genRun_ind_plain_run {V : Type w} [SetTheory V] {env env₁ : Env} {p p�
     {isRec : Bool} {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : NestState} {isorts : List (List Level)}
     {nb : Bool} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m []) (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M]
+    (hoff : OpsAt ops env m.M) (hcov : LfpCover m []) (hN : NatFacts env)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (hagC : AgreeOn env m.M mC.M)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
+    (R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc

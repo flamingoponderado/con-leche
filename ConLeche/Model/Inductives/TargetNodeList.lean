@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.TargetNodePres
 public import ConLeche.Model.Inductives.TargetNodeTie
 import ConLeche.Verify.Inductives.ClassMatchRun
@@ -56,6 +57,8 @@ open ConLeche (Env Expr Name Level NestCtx NestHole NestKey PosTree TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## The list's data -/
 
@@ -118,26 +121,29 @@ variable (envC : Env) (mC : EnvModel V envC) (ctx : NestCtx) (p : BlockShape)
   (formerTys : List Expr) (C : TgtCls V) (Mj : Nat → TargetMajor) (ns : List PosTree)
   (ψ : Name → Nat) (xs : List V)
 
+variable (ops) in
 /-- **The class → node relation**: the class is live at the prefix spine, and either a member
 class at node `0` or an outside class whose major matches node `b`'s key read back. -/
 @[expose] def nlRel (c b : Nat) : Prop :=
   C.Live xs c ∧
     (((Mj c).member.isSome = true ∧ b = 0) ∨
-      (0 < b ∧ b ≤ ns.length ∧ NodeMajor envC p formerTys ctx (Mj c) (ns.getD (b - 1) default)))
+      (0 < b ∧ b ≤ ns.length ∧ NodeMajor ops envC p formerTys ctx (Mj c) (ns.getD (b - 1) default)))
 
+variable (ops) in
 /-- **The frame half of the class tie at a node list** (the class match's defeq soundness,
 `param_read_eq`, along the family's parameter telescope): a live outside class matching a listed
 node's key read back reads its parameters at the prefix as the read-back key's. -/
 @[expose] def NodeFrameTie (K : Nat) : Prop :=
-  ∀ c, c < K → ∀ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t → C.Live xs c →
+  ∀ c, c < K → ∀ t ∈ ns, NodeMajor ops envC p formerTys ctx (Mj c) t → C.Live xs c →
     (Mj c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀)
       = (t.key.ds.map (nodeRb ctx t.occ)).map (eval mC.M ψ (prefixVal xs) ρ₀)
 
+variable (ops) in
 /-- **Coverage in `NodeMajor` form** (`outsideClass_reachedNode`'s shape): every live outside
 class's major matches some listed node's key read back. -/
 @[expose] def NodeListCover (K : Nat) : Prop :=
   ∀ c, c < K → (Mj c).member = none → C.Live xs c →
-    ∃ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t
+    ∃ t ∈ ns, NodeMajor ops envC p formerTys ctx (Mj c) t
 
 end Rel
 
@@ -197,6 +203,7 @@ variable {envC : Env} {mC : EnvModel V envC} {ctx : NestCtx} {p : BlockShape}
   {Mj : Nat → TargetMajor} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
   {G : Nat → List V → Prop} {K : Nat} {ns : List PosTree} {xs : List V}
 
+variable (ops) in
 /-- **The presentation's DYNAMIC part over a node list** at the call relation `call` — the
 admissible frames, their three kit facts, and the calls — stated at the list's data (the
 fields of `TgtNodePres` that the static part does not fix). -/
@@ -231,14 +238,14 @@ structure TgtNodeDyn {envC : Env} (mC : EnvModel V envC) (ctx : NestCtx) (p : Bl
       (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) ρ Y t c j fs →
       (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
         ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t c j fs
-  hcall : ∀ c b, c < K → nlRel envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
+  hcall : ∀ c b, c < K → nlRel ops envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
     t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) (C.m c) →
     (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
       ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t
       (C.m c) j fs →
     ∀ c' t' y, c' < K → t' ∈ˢ C.Is xs c' → y ∈ˢ app (C.Cr xs c') t' →
       call c j fs (tagged c' t' y) →
-      ∃ b', nlRel envC ctx p formerTys C Mj ns xs c' b' ∧
+      ∃ b', nlRel ops envC ctx p formerTys C Mj ns xs c' b' ∧
         NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
           (nlFr mC ctx nP ns ψ xs) (nlDp ns) Adm b (C.m c) t j fs b' (C.m c') t' y
 
@@ -457,18 +464,18 @@ derived node by its monotonicity at the typed valuations (`NodeMonoTy`) below th
       NodeMonoTy mC ctx DB nP ns ψ xs b)
     (htv : ∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b →
       NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default) (nlVal mC ctx ns ψ xs b))
-    (hcall : ∀ c b, c < K → nlRel envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
+    (hcall : ∀ c b, c < K → nlRel ops envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
       t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) (C.m c) →
       (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
         ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t
         (C.m c) j fs →
       ∀ c' t' y, c' < K → t' ∈ˢ C.Is xs c' → y ∈ˢ app (C.Cr xs c') t' →
         call c j fs (tagged c' t' y) →
-        ∃ b', nlRel envC ctx p formerTys C Mj ns xs c' b' ∧
+        ∃ b', nlRel ops envC ctx p formerTys C Mj ns xs c' b' ∧
           NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
             (nlFr mC ctx nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB nP ns ψ xs own) b (C.m c) t j
             fs b' (C.m c') t' y) :
-    TgtNodeDyn mC ctx p formerTys C Mj DB nP K ns ψ xs call where
+    TgtNodeDyn ops mC ctx p formerTys C Mj DB nP K ns ψ xs call where
   Adm := nodeAdm mC ctx DB nP ns ψ xs own
   hAdm := fun b _ G ρ h => by
     by_cases hb : b = 0
@@ -495,10 +502,10 @@ derived node by its monotonicity at the typed valuations (`NodeMonoTy`) below th
 theorem nlRelS_tie {ex : List Name} (hcov : LfpCover mC ex) (hF : NodeListFacts mC ctx ns)
     (hcls : ∀ c, c < K → (Mj c).member = none → TgtOutCls mC (Mj c) (Dc c) (mc c) (cvc c))
     (hsel : ∀ c, c < K → (Mj c).member = none → Dc c = lfpSel mC DB (Mj c).ind)
-    (hfrT : NodeFrameTie envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
+    (hfrT : NodeFrameTie ops envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
       ns ψ xs K)
     {c b : Nat} (hc : c < K)
-    (hR : nlRel envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns xs c b) :
+    (hR : nlRel ops envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns xs c b) :
     (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).D c = nlDb mC DB ns b ∧
       (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).ψ c = nlψ envC ns ψ b ∧
       (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).ps c xs = nlFr mC ctx nP ns ψ xs b := by
@@ -528,11 +535,11 @@ theorem tgtNodePresS_of_list {ex : List Name} (hcov : LfpCover mC ex)
     (hcls : ∀ c, c < K → (Mj c).member = none → TgtOutCls mC (Mj c) (Dc c) (mc c) (cvc c))
     (hsel : ∀ c, c < K → (Mj c).member = none → Dc c = lfpSel mC DB (Mj c).ind)
     {call : Nat → Nat → List V → V → Prop}
-    (Dy : TgtNodeDyn mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj DB nP K
+    (Dy : TgtNodeDyn ops mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj DB nP K
       ns ψ xs call)
-    (hfrT : NodeFrameTie envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
+    (hfrT : NodeFrameTie ops envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
       ns ψ xs K)
-    (hcover : NodeListCover envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns
+    (hcover : NodeListCover ops envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns
       xs K) :
     ∃ P : TgtNodePres (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) mC.M K xs call,
       TgtNodeHex P := by
@@ -558,7 +565,7 @@ theorem tgtNodePresS_of_list {ex : List Name} (hcov : LfpCover mC ex)
     hAdm := Dy.hAdm
     top := Dy.top
     trans := Dy.trans
-    Rel := nlRel envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns xs
+    Rel := nlRel ops envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns xs
     mOf := fun c _ => (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).m c
     hb := fun c b _ hR => by
       obtain ⟨-, ⟨-, rfl⟩ | ⟨-, hbl, -⟩⟩ := hR

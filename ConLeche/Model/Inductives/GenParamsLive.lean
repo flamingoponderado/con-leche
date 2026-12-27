@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenFitWire
 public import ConLeche.Model.Inductives.BlockRun
 import ConLeche.Verify.Inductives.GenRecScoped
@@ -30,6 +31,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 theorem fvarsBelow_zero_of_hasFvar : ∀ {e : Expr}, e.hasFvar = false → Expr.fvarsBelow 0 e := by
   intro e
@@ -49,7 +52,7 @@ spine fitting the generator's prefix fit the run's datum's parameter telescope. 
 theorem genParamsLive_member {env envI envC : Env} {p : BlockShape} {nb : Bool}
     {pos : NestState} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) p nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) p nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g) (M₀ Mc : Name → List Nat → V) (hag : AgreeOn env M₀ Mc)
     (hres : (blkMem p 0).cvT.type.constsResolve env = true)
     (hfv : (blkMem p 0).cvT.type.hasFvar = false) (isorts : List (List Level))
@@ -87,7 +90,7 @@ theorem genParamsLive_member {env envI envC : Env} {p : BlockShape} {nb : Bool}
 theorem genParamsLive_of {env envI envC : Env} {p : BlockShape} {nb : Bool}
     {pos : NestState} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) p nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) p nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g) (mC : EnvModel V envC) (M₀ : Name → List Nat → V)
     (hag : AgreeOn env M₀ mC.M)
     (hres : (blkMem p 0).cvT.type.constsResolve env = true)

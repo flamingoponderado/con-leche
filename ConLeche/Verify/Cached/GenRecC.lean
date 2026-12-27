@@ -63,7 +63,7 @@ open Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {mode : CheckMode} {ops : CheckerOps CheckM}
 
 /-! ## 1. The pre-pass's reading -/
 
@@ -977,12 +977,12 @@ theorem classFeR_mkFEnv (p : BlockShape) (Ms : List TargetMajor) (cvGs : List Co
 every recursor's generated type passed `classConstOk`. -/
 theorem envWF_ruleEnv {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockShape} {g : ClassGen}
     {k : Nat} {cvRis : List ConstantVal} {cls : List Nat} {cvGs : List ConstantVal}
-    (h : classRecTysOk (pureOps mode) (mkFEnv env₂) g k p.recs cvRis cls = .ok cvGs)
+    (h : classRecTysOk ops (mkFEnv env₂) g k p.recs cvRis cls = .ok cvGs)
     (Ms : List TargetMajor) (recCls : List Nat) :
     EnvWF (ruleEnv p Ms cvGs recCls env₂) := by
   obtain ⟨hlenG, hallG⟩ := classRecTysOk_run h
   have key : ∀ c ∈ (cvGs.zip recCls).map (fun (x : ConstantVal × Nat) => (x.1, (Ms.getD x.2 default).nIdx)),
-      classConstOk (pureOps mode) (mkFEnv env₂) c.1 = .ok () := by
+      classConstOk ops (mkFEnv env₂) c.1 = .ok () := by
     intro c hc
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hc
     obtain ⟨i, hi⟩ := List.getElem?_of_mem (List.of_mem_zip hx).1
@@ -996,7 +996,7 @@ theorem envWF_ruleEnv {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockShape} {
   · exact classConstOk_typeWF (key c hc)
   · exact classConstOk_litShapeAt (key c hc)
 grind_pattern [conleche_grind] envWF_ruleEnv =>
-  classRecTysOk (pureOps mode) (mkFEnv env₂) g k p.recs cvRis cls, ruleEnv p Ms cvGs recCls env₂
+  classRecTysOk ops (mkFEnv env₂) g k p.recs cvRis cls, ruleEnv p Ms cvGs recCls env₂
 
 theorem listAll_targetMajScoped {nP : Nat} {Ms : List TargetMajor}
     (h : ListAll (ClassMajScoped nP) Ms) : ListAll TargetMajScoped Ms :=
@@ -1062,7 +1062,7 @@ theorem genRecCheckS_run {env₂ : Env}
 theorem genRecCheck_outShape {fe : FEnv} {env : Env} {p : BlockShape} {nestedBit : Bool}
     {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)} (hfe : fe = mkFEnv env)
-    (h : genRecCheck (pureOps mode) fe p nestedBit params tbl rd Ms₀ block
+    (h : genRecCheck ops fe p nestedBit params tbl rd Ms₀ block
       = .ok out) : ∀ o ∈ out, LitShapeAt o.1 := by
   subst hfe
   obtain ⟨R⟩ := genRecCheck_run h
@@ -1090,7 +1090,7 @@ theorem genRecCheck_outFacts {env₂ : Env} {p : BlockShape}
     {nestedBit : Bool} {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
     {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) (mkFEnv env₂) p nestedBit params tbl rd Ms₀
+    (h : genRecCheck ops (mkFEnv env₂) p nestedBit params tbl rd Ms₀
       block = .ok out) (hpl : params.length = p.nP)
     (hMs₀ : ∀ M ∈ Ms₀, ClassOutParams p.nP M) :
     (∀ t ∈ out, t.1.type.hasFvar = false ∧
@@ -1115,8 +1115,8 @@ theorem genRecCheck_outFacts {env₂ : Env} {p : BlockShape}
   have hat : ∀ (i : Nat) (o : ConstantVal × TargetMajor × List Expr), out[i]? = some o →
       ∃ rc c cvG, rd.recCls[i]? = some c ∧ R.cvGs[i]? = some cvG ∧
         o = (cvG, R.Ms.getD c default, o.2.2) ∧
-        Nonempty (ClassRecTyRun mode (mkFEnv env₂) R.g p.k rc c cvG) ∧
-        classRulesOk (pureOps mode) (mkFEnv env₂)
+        Nonempty (ClassRecTyRun ops (mkFEnv env₂) R.g p.k rc c cvG) ∧
+        classRulesOk ops (mkFEnv env₂)
           (classFeR p R.Ms R.cvGs rd.recCls (mkFEnv env₂)) R.g
           (classRecOf rd.recCls R.cvGs) cvG
           c (R.ctors.getD c []) = .ok o.2.2 := by
@@ -1170,7 +1170,7 @@ theorem genRecCheck_recsWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockSha
     {nestedBit : Bool} {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
     {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) (mkFEnv env₂) p nestedBit params tbl rd Ms₀
+    (h : genRecCheck ops (mkFEnv env₂) p nestedBit params tbl rd Ms₀
       block = .ok out) (hpl : params.length = p.nP)
     (hMs₀ : ∀ M ∈ Ms₀, ClassOutParams p.nP M) :
     EnvWF (consBlockRecsT p 0 out env₂) := by
@@ -1182,30 +1182,38 @@ theorem genRecCheck_recsWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockSha
     simp [tgtRs, List.getElem?_map, ht]
   exact genStageRuleBinds R hr hctor hrhs
 
+/-- **Every generated recursor passed a constant's check** at the constructors' environment. -/
+theorem genRecCheck_outOk {env₂ : Env} {p : BlockShape}
+    {nestedBit : Bool} {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
+    {Ms₀ : List TargetMajor} {block : List ConstantInfo}
+    {out : List (ConstantVal × TargetMajor × List Expr)}
+    (h : genRecCheck ops (mkFEnv env₂) p nestedBit params tbl rd Ms₀
+      block = .ok out) :
+    ∀ o ∈ out, classConstOk ops (mkFEnv env₂) o.1 = .ok () := by
+  obtain ⟨R⟩ := genRecCheck_run h
+  obtain ⟨hlenG, hallG⟩ := classRecTysOk_run R.hcvGs
+  obtain ⟨hlenO, hallO⟩ := classRecsRulesOk_run R.hrules
+  intro o ho
+  obtain ⟨i, hi⟩ := List.getElem?_of_mem ho
+  have hil : i < out.length := (List.getElem?_eq_some_iff.mp hi).1
+  have hir : i < p.recs.length := by
+    rw [← hlenG]; omega
+  obtain ⟨c, cvG, hc, hG, ⟨T⟩⟩ := hallG i _ (List.getElem?_eq_getElem hir)
+  obtain ⟨rhss, hoi, -⟩ := hallO i cvG c hG hc
+  rw [hi] at hoi
+  obtain rfl := Option.some.inj hoi
+  exact T.hcv
+
 /-- **The rule-less generated recursors' environment is well-formed** (where the stream's
 recursors are compared): every type a checked generated constant's. -/
 theorem genRecCheck_bareWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockShape}
     {nestedBit : Bool} {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
     {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) (mkFEnv env₂) p nestedBit params tbl rd Ms₀
+    (h : genRecCheck ops (mkFEnv env₂) p nestedBit params tbl rd Ms₀
       block = .ok out) :
     EnvWF (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) env₂) := by
-  obtain ⟨R⟩ := genRecCheck_run h
-  obtain ⟨hlenG, hallG⟩ := classRecTysOk_run R.hcvGs
-  obtain ⟨hlenO, hallO⟩ := classRecsRulesOk_run R.hrules
-  -- every generated recursor passed a constant's check
-  have hok : ∀ o ∈ out, classConstOk (pureOps mode) (mkFEnv env₂) o.1 = .ok () := by
-    intro o ho
-    obtain ⟨i, hi⟩ := List.getElem?_of_mem ho
-    have hil : i < out.length := (List.getElem?_eq_some_iff.mp hi).1
-    have hir : i < p.recs.length := by
-      rw [← hlenG]; omega
-    obtain ⟨c, cvG, hc, hG, ⟨T⟩⟩ := hallG i _ (List.getElem?_eq_getElem hir)
-    obtain ⟨rhss, hoi, -⟩ := hallO i cvG c hG hc
-    rw [hi] at hoi
-    obtain rfl := Option.some.inj hoi
-    exact T.hcv
+  have hok := genRecCheck_outOk h
   refine envWF_consBlockRecsBare henv₂ (fun c hc => ?_) (fun c hc => ?_)
   · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hc
     exact classConstOk_typeWF (hok t ht)
@@ -1216,7 +1224,7 @@ theorem genRecCheck_bareWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockSha
 environment: each type closed, at its level parameters, resolving. -/
 theorem classStreamRecs_typeWF {env : Env} :
     ∀ {recs : List RecShape} {cvs : List ConstantVal},
-      classStreamRecs (pureOps mode) (mkFEnv env) recs = .ok cvs →
+      classStreamRecs ops (mkFEnv env) recs = .ok cvs →
       ∀ rc ∈ recs, rc.cvR.type.hasFvar = false ∧
         rc.cvR.type.allLevelParamsDefined rc.cvR.levelParams = true ∧
         rc.cvR.type.constsResolve env = true ∧
@@ -1238,7 +1246,7 @@ type. -/
 theorem genRecCheck_outCv {fe : FEnv} {p : BlockShape} {nestedBit : Bool} {params : List Expr}
     {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) fe p nestedBit params tbl rd Ms₀ block
+    (h : genRecCheck ops fe p nestedBit params tbl rd Ms₀ block
       = .ok out) :
     out.length = p.recs.length ∧
     ∀ (i : Nat) (rc : RecShape) (o : ConstantVal × TargetMajor × List Expr),
@@ -1282,7 +1290,7 @@ theorem targetRecPins_unreserved {p : BlockShape} {block : List ConstantInfo}
 theorem genRecCheck_out_unreserved {fe : FEnv} {p : BlockShape} {nestedBit : Bool}
     {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) fe p nestedBit params tbl rd Ms₀ block
+    (h : genRecCheck ops fe p nestedBit params tbl rd Ms₀ block
       = .ok out) :
     ∀ o ∈ out, reservedRecName o.1.name = false := by
   obtain ⟨R⟩ := genRecCheck_run h
@@ -1304,10 +1312,10 @@ theorem streamRecs_recsWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockShap
     {nestedBit : Bool} {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
     {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) (mkFEnv env₂) p nestedBit params tbl rd Ms₀
+    (h : genRecCheck ops (mkFEnv env₂) p nestedBit params tbl rd Ms₀
       block = .ok out) (hpl : params.length = p.nP)
     (hMs₀ : ∀ M ∈ Ms₀, ClassOutParams p.nP M)
-    (hS : streamRecsCheck (pureOps mode)
+    (hS : streamRecsCheck ops
       (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) env₂)) p.recs (p.ruleOut out)
         = .ok ()) :
     EnvWF (consBlockRecsT p 0 (streamRecs p.recs out) env₂) := by
@@ -1319,7 +1327,7 @@ theorem streamRecs_recsWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockShap
   have hallS : ∀ (i : Nat) (rc : RecShape) (g : ConstantVal × TargetMajor × List Expr),
       p.recs[i]? = some rc → out[i]? = some g →
       streamNestedOk rc.cvR.type rc.mI rc.rP (generatedFire g.2.1 rc.rP) = true ∧
-        (rc.rules = [] ∨ streamRecCheck (pureOps mode)
+        (rc.rules = [] ∨ streamRecCheck ops
           (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) env₂)) rc g
             = .ok ()) :=
     fun i rc g hrc hg => streamRecCheck_of_ruleOut (p := p)

@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenWalkBlkRun
 import ConLeche.Model.Inductives.GenRulesRun
 import ConLeche.Model.Inductives.GenParamsLive
@@ -41,6 +42,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps BlockShape M
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. The post-recursor environment from the run -/
 
@@ -50,8 +53,8 @@ omit [SetTheory V] in
 theorem genRun_check {fe₁ : ConLeche.FEnv} {env₁ : Env} {fe : ConLeche.FEnv} {p : BlockShape}
     {nb : Bool} {pos : ConLeche.NestState} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified fe₁ env₁ fe p nb pos block out) :
-    ConLeche.genRecCheck (pureOps .verified) fe p nb R.ctx.params R.st.ctorNfs.toList R.rd R.Ms₀
+    (R : GenRecRun ops fe₁ env₁ fe p nb pos block out) :
+    ConLeche.genRecCheck ops fe p nb R.ctx.params R.st.ctorNfs.toList R.rd R.Ms₀
       block = .ok out := by
   have hpins := R.pins
   have hcvRis := R.hcvRis
@@ -76,7 +79,7 @@ run record). -/
 theorem genRun_recsWF {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : ConLeche.NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     (hwfC : ConLeche.EnvWF envC)
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out) :
+    (R : GenRecRun ops (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out) :
     ConLeche.EnvWF (ConLeche.consBlockRecsT p 0 out envC) := by
   have hMs : ∀ M ∈ R.Ms₀, ConLeche.ClassOutParams p.nP M := by
     intro M hM
@@ -96,22 +99,22 @@ theorem genRun_recsWF {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : Co
 
 /-- **The positivity walk's node lists at a block with an outside class** (`GenNodeListBlk` at
 the canonical outside data), at the block situation of `GenOpen`. -/
-@[expose] def GenNodeListOpen (V : Type w) [SetTheory V] : Prop :=
+@[expose] def GenNodeListOpen (ops : ConLeche.CheckerOps ConLeche.CheckM) (V : Type w) [SetTheory V] : Prop :=
   ∀ {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {isRec : Bool}
     {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : ConLeche.NestState} {isorts : List (List Level)}
     {nb : Bool} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (m : EnvModel V env), OffBase env m.M → LfpCover m [] → NatFacts env →
-    ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁) →
-    (∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms) →
+    (m : EnvModel V env) [OpsSoundAt V ops env m.M], OpsAt ops env m.M → LfpCover m [] → NatFacts env →
+    ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁) →
+    (∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms) →
     (∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) →
     (∀ c ∈ p.allCtors, c.1.levelParams = p.lps) →
     (∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false) →
     (∀ c ∈ p.allCtors, ConLeche.reservedBasisNames.contains c.1.name = false) →
     p.memberNames.Nodup → (p.allCtors.map (·.1.name)).Nodup →
-    ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss →
-    ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos →
-    ConLeche.BlockIdxSortsRun .verified env₁ p₁ p₁.members isorts →
+    ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss →
+    ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos →
+    ConLeche.BlockIdxSortsRun ops env₁ p₁ p₁.members isorts →
     ∀ mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁),
     AgreeOn env m.M mC.M →
     (∀ c, c < p₁.k →
@@ -120,11 +123,11 @@ the canonical outside data), at the block situation of `GenOpen`. -/
       vals.length = p₁.lps.length →
       mC.M (blkCtor p₁ c j).1.name vals = (BlockData.ofRun m.M p₁ isorts).ctorLeaf c j vals) →
     mC.lfpBlocks = (BlockData.ofRun m.M p₁ isorts).toLfp :: m.lfpBlocks →
-    OffBase (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M → LfpCover mC [] →
-    ∀ R : GenRecRun .verified (mkFEnv env₁) env₁
+    OpsAt ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M → LfpCover mC [] →
+    ∀ R : GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out,
     (∃ c, c < out.length ∧ (R.g.cls.getD (genClsOf R.rd c) default).member = none) →
-    GenNodeListBlk mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp
+    GenNodeListBlk ops mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp
       (genOutDc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
       (genOutMc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
       (genOutCvc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
@@ -133,8 +136,8 @@ the canonical outside data), at the block situation of `GenOpen`. -/
 
 /-- **THE GEN LANE'S OPEN ROWS FROM THE RUN** (`GenOpen`, see the module docstring), from the
 open statement. -/
-theorem genOpenS_of (hnodes : GenNodeListOpen V) : GenOpen V := by
-  intro env env₁ block p p₁ isRec sortsss kinds nfs pos isorts nb out m hoff hcov hN hInd hAt
+theorem genOpenS_of (hnodes : GenNodeListOpen ops V) : GenOpen ops V := by
+  intro env env₁ block p p₁ isRec sortsss kinds nfs pos isorts nb out m hOS hoff hcov hN hInd hAt
     hlps hClps hresM hresC hnd hndC hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
   -- the run's datum and the generator's scoping
   have hDB : (BlockData.ofRun m.M p₁ isorts).toLfp ∈ mC.lfpBlocks := by
@@ -198,13 +201,14 @@ theorem genOpenS_of (hnodes : GenNodeListOpen V) : GenOpen V := by
 
 /-- **THE UNIFORM BLOCK INSTALL ON VALUES, from the open statement** (`blockInstall` at
 `genOpenS_of`). -/
-theorem blockInstallS_of (hnodes : GenNodeListOpen V) :
+theorem blockInstallS_of (hnodes : GenNodeListOpen ops V) :
     ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
-    {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
+    {p₀ : ConLeche.BlockShape} (m : EnvModel V env) [OpsSoundAt V ops env m.M],
     OffBase env m.M → LfpCover m [] → NatFacts env →
     ConLeche.readBlock nPd block = .ok p₀ →
     (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
-    ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
+    ConLeche.Semantics.BlockRun ops env block p₀ env₂ → BlockLanes ops env block p₀ →
+    ConLeche.EnvWF env₂ →
     (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
     ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ :=
   blockInstall (genOpenS_of hnodes)

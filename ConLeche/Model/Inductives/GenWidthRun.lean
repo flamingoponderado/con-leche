@@ -1,6 +1,8 @@
 module
 
 import ConLeche.Model.Inductives.GenRuleWdRun
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.GenRuleRowsRun
 import ConLeche.Model.Inductives.GenRecPreRun
 
@@ -29,6 +31,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ClassGen Cla
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
@@ -37,8 +41,8 @@ set_option maxHeartbeats 3200000 in
 -- the run at one rule unfolded (as `genRuleRowsS_of`), then the minor's typing at the prefix
 /-- **`GenRuleIn.width` at a run.** -/
 theorem genRun_width
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModel V envC) (hoff : OpsAt ops envC mC.M) (hg : ClassGenScoped R.g)
     (hnames : GenCtorNames R.g)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
@@ -79,7 +83,7 @@ theorem genRun_width
   obtain ⟨i, ctor, x, gen, hctor, -, hxi, hxcv, -, hrc, -, hrr, -, hgen, -, ⟨RR⟩⟩ :=
     R.rule_at ht hrl
   obtain ⟨hrP, hmI⟩ := R.prefix_eq hg hc
-  obtain ⟨-, hnodup, -, hTf, hlpd, hres, S, -, hinf, -⟩ := ConLeche.classConstOk_inv hok0
+  obtain ⟨-, hnodup, -, hTf, hlpd, hres, -⟩ := ConLeche.classConstOk_inv hok0
   have hxe : genCtorAt R.g R.rd c i = x := by
     show (R.g.ctors.getD (R.rd.recCls.getD c 0) []).getD i default = x
     rw [List.getD_eq_getElem?_getD, hxi]; rfl
@@ -103,8 +107,7 @@ theorem genRun_width
       R.pre.length
     rw [hs, hpl]; exact Nat.add_lt_add_left hsl _
   have hresT : (genRunTys out c).constsResolve envC = true := by rw [htc]; exact hres
-  have hinf' : ConLeche.inferTypeCore .verified false envC 0 (genRunTys out c) = .ok S := by
-    rw [htc]; exact hinf
+  have hinf' := genRun_lane R hg hc
   have hTf' : (genRunTys out c).hasFvar = false := by rw [htc]; exact hTf
   obtain ⟨-, hTE, -⟩ := genTypeRows (hS := hS) hag hg hgty' hmot hresT
   have Rr := genRuleRunS_of_run R hnames hc hj' (hidxL c hc i hj')
@@ -168,8 +171,6 @@ theorem genRun_width
   have hclsF := (D.fit_iff _ hpreL hl _).mp hfFC
   obtain ⟨hfitC, htupIs⟩ := TgtCls.fit_of_fields (hC ψ) hc hl hjC hclsF
   -- the `ih` λs at the recursor leaves lie in their binders
-  obtain ⟨hW, hI⟩ : WhnfClaim envC mC.M ψ ∧ InferClaim envC mC.M ψ :=
-    ⟨(checkSound mC hoff ψ).2.1, (checkSound mC hoff ψ).2.2.2.1⟩
   have hWT : WellDenotedTy mC.M ψ σ₀ ρ₀ (genRunTys out c) := H.wd c hc
   let G := genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ
   let pre := xs.take (pp.rulePrefixAt c)
@@ -182,7 +183,7 @@ theorem genRun_width
     simp only [hv, List.getElem?_map, hq, Option.map_some, Option.some.injEq] at hh
     subst hh
     have hqm : q ∈ G.ihd pre c i fs := List.mem_of_getElem? hq
-    obtain ⟨ht', hfitq⟩ := genFam_callFit H mC.wf hW hI hgty' hmot hinf' hTf' hWT Rr hxsC hfFC q hqm
+    obtain ⟨ht', hfitq⟩ := genFam_callFit H (hoff.cl ψ) hgty' hmot hinf' hTf' hWT Rr hxsC hfFC q hqm
     have hBF : ∀ bs, FitsS q.tele bs →
         appList ((G.fam (hS ψ)).leaf q.t) (pre ++ q.is bs ++ [q.x bs]) ∈ˢ
             G.F pre q.t (G.C.tupOf q.t (q.is bs)) (q.x bs) ∧

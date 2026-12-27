@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenNodeLandRoot
 public import ConLeche.Model.Inductives.TargetNodeOwn
 import ConLeche.Model.Inductives.NodeTrueVal
@@ -46,6 +47,8 @@ open ConLeche (Env Expr Name Level ConstantVal NestCtx NestHole PosTree BlockSha
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## The vocabulary -/
 
@@ -133,12 +136,12 @@ derived node `b` related to an outside class `c`, a decoding at the true carrier
 set, the callee class is one of the run's, related to a node `b'` at which the walked field's
 leaf lands — the node's own group, the designated owner of a hole of the node's frame stack, or
 a kid of the node. -/
-@[expose] def GenWalkDer {envC : Env} (mC : EnvModel V envC) (g : ClassGen)
+@[expose] def GenWalkDer (ops : ConLeche.CheckerOps ConLeche.CheckM) {envC : Env} (mC : EnvModel V envC) (g : ClassGen)
     (rd : ClassRead) (K : Nat) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
     (ns : List PosTree) (own : Nat → Nat → Nat × Nat) (par : Nat → Nat) (ψ : Name → Nat)
     (xs : List V) : Prop :=
-  ∀ c b, c < K → 0 < b → nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+  ∀ c b, c < K → 0 < b → nlRel ops envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
     t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx g.nP ns ψ xs b)
       ((genCls mC.M ψ g rd DB Dc mc cvc).m c) →
@@ -149,7 +152,7 @@ a kid of the node. -/
       (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
       (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
         (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
-      ∃ b', q.t < K ∧ nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+      ∃ b', q.t < K ∧ nlRel ops envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         ((b' = b ∧ DerVisit mC ctx DB g.nP ns ψ xs own b t
             ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs fun _ Y =>
@@ -327,7 +330,7 @@ theorem genNodeLandDerS_of {envC : Env} {mC : EnvModel V envC} {g : ClassGen}
       TgtOutCls mC (g.cls.getD (genClsOf rd c) default) (Dc c) (mc c) (cvc c))
     (hsel : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member = none →
       Dc c = lfpSel mC DB (g.cls.getD (genClsOf rd c) default).ind)
-    (hfrT : NodeFrameTie envC mC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
+    (hfrT : NodeFrameTie ops envC mC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns ψ xs K)
     (hPP : ParentPtrs ns par) (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = [])
     (hokid : ∀ t ∈ ns, ∀ k ∈ t.kids,
@@ -335,9 +338,9 @@ theorem genNodeLandDerS_of {envC : Env} {mC : EnvModel V envC} {g : ClassGen}
         ++ t.anc)
     (hH : ∀ b, 0 < b → b ≤ ns.length →
       NodeGrpHoles mC ctx DB g.nP ns ψ xs (nlOwn mC DB ctx ns par) b)
-    (hW : GenWalkDer mC g rd K DB Dc mc cvc ctx p formerTys ns (nlOwn mC DB ctx ns par) par ψ
+    (hW : GenWalkDer ops mC g rd K DB Dc mc cvc ctx p formerTys ns (nlOwn mC DB ctx ns par) par ψ
       xs) :
-    GenNodeLandDer mC g rd K DB Dc mc cvc ctx p formerTys ns (nlOwn mC DB ctx ns par) ψ xs := by
+    GenNodeLandDer ops mC g rd K DB Dc mc cvc ctx p formerTys ns (nlOwn mC DB ctx ns par) ψ xs := by
   intro c b hc hb0 hR t j fs ht hf q hq bs hbs hlq hIs
   have hbl : b ≤ ns.length := by
     obtain ⟨-, ⟨-, h⟩ | ⟨-, h, -⟩⟩ := hR

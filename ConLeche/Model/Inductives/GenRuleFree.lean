@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenRuleSyn
 public import ConLeche.Verify.ConstsBound
 import ConLeche.Verify.Inductives.NestCallSyn
@@ -30,6 +31,9 @@ it.
 namespace ConLeche.Model
 open ConLeche.Verify
 open ConLeche (Env Expr Name Level ConstantVal ClassGen ClassCtor)
+
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## Forgetting the free variables -/
 
@@ -477,8 +481,8 @@ class and the stream's constructor. -/
 theorem classCtorRun_unique {mode : ConLeche.CheckMode} {env : Env}
     {p : ConLeche.BlockShape} {formerTys : List Expr} {rd : ConLeche.ClassRead}
     {Ms : List ConLeche.TargetMajor} {c : Nat} {ctor : ConstantVal × Nat} {x x' : ClassCtor}
-    (C : ConLeche.ClassCtorRun mode env p formerTys rd Ms c ctor x)
-    (C' : ConLeche.ClassCtorRun mode env p formerTys rd Ms c ctor x') : x = x' := by
+    (C : ConLeche.ClassCtorRun ops env p formerTys rd Ms c ctor x)
+    (C' : ConLeche.ClassCtorRun ops env p formerTys rd Ms c ctor x') : x = x' := by
   have he0 : C.e0 = C'.e0 := by
     have h1 := C.he0; have h2 := C'.he0
     rw [C.hE] at h1; rw [C'.hE] at h2

@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.BlockCtors
 public import ConLeche.Model.Inductives.NodeTrueVal
 public import ConLeche.Verify.Inductives.GenRecRun
@@ -36,6 +38,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape MemberSha
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 section Base
 
@@ -44,8 +48,8 @@ variable {env env₁ : Env} (m : EnvModel V env) (m₁ : EnvModel V env₁)
 
 /-- **The walk context's parameters and member holes are placed at every hole frame** (see the
 module docstring). -/
-theorem basePlaced_holeFrame (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M m₁.M)
-    (hchk : ∀ ms ∈ p.members, ConLeche.checkConstantVal (pureOps .verified) env ms.cvT = .ok ())
+theorem basePlaced_holeFrame (hoff : OpsAt ops env m.M) (hag₁ : AgreeOn env m.M m₁.M)
+    (hchk : ∀ ms ∈ p.members, ConLeche.checkConstantVal ops env ms.cvT = .ok ())
     (hbody : ∀ t, t < p.k → ∃ (s : Level) (bs : List Expr),
       (blkMem p t).cvT.type.stripPis (p.nP + (blkMem p t).nIdx) = some (bs, .sort s) ∧
       ∀ ψ : Name → Nat, s.eval ψ = p.resSort.eval ψ)
@@ -155,13 +159,13 @@ walk's context and the list's model `mC`): at every fit of the generator's prefi
 stack's true valuation is the hole frame at the carrier (the parameters the prefix's first
 values, each member hole its former applied to them, `nodeValS_member_holeVal`), where the
 parameters and the member holes are placed (`basePlaced_holeFrame`). -/
-theorem stackBasePlacedS_run (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+theorem stackBasePlacedS_run (m : EnvModel V env) (hoff : OpsAt ops env m.M)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) (isorts : List (List Level))
     (mC : EnvModel V envC) (hagC : AgreeOn env m.M mC.M)
     (hDB : (BlockData.ofRun m.M p₁ isorts).toLfp ∈ mC.lfpBlocks)
-    (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) p₁ nb
+    (R : ConLeche.GenRecRun ops (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) p₁ nb
       pos block out)
     (hg : ConLeche.ClassGenScoped R.g) (ψ : Name → Nat) {xs : List V}
     (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs) :
@@ -180,7 +184,7 @@ theorem stackBasePlacedS_run (m : EnvModel V env) (hoff : OffBase env m.M)
   subst hcv0
   have hkeep := blockInds_keeps hInd
   have hchk : ∀ ms ∈ p₁.members,
-      ConLeche.checkConstantVal (pureOps .verified) env ms.cvT = .ok () :=
+      ConLeche.checkConstantVal ops env ms.cvT = .ok () :=
     fun ms hms => ConLeche.checkBlockInds_checked hInd ms (hkeep.1 ▸ hms)
   have hbody : ∀ t, t < p₁.k → ∃ (s : Level) (bs : List Expr),
       (blkMem p₁ t).cvT.type.stripPis (p₁.nP + (blkMem p₁ t).nIdx) = some (bs, .sort s) ∧

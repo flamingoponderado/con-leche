@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
+public import ConLeche.Model.OpsSound
 public import ConLeche.Model.Inductives.BlockTables
 public import ConLeche.Model.Inductives.BlockGaps
 import ConLeche.Model.Inductives.ContCover
@@ -32,6 +34,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps BlockShape M
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 section Ctors
 
@@ -43,13 +47,13 @@ omit [SetTheory V] in
 /-- **What the run gives of the member constructors' syntax** (`RootRun`), at the formers'
 environment. -/
 theorem rootRunS_of (hwf₁ : ConLeche.EnvWF env₁)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos) :
-    RootRun env₁ p₁ kinds nfs pos := by
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos) :
+    RootRun ops env₁ p₁ kinds nfs pos := by
   obtain ⟨hm, -, hlpsEq, -, -, -⟩ := blockInds_keeps hInd
   have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
   have hmem : ∀ ms ∈ p₁.members, ∃ c, c < p₁.k ∧ blkMem p₁ c = ms := by
@@ -69,8 +73,8 @@ theorem rootRunS_of (hwf₁ : ConLeche.EnvWF env₁)
 omit [SetTheory V] in
 /-- **The constructors' crest facts** (`blockCtors_model`'s `hcrest`), from the run. -/
 theorem blockCrest_facts
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hrun : RootRun env₁ p₁ kinds nfs pos) (hnd : p₁.memberNames.Nodup) :
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hrun : RootRun ops env₁ p₁ kinds nfs pos) (hnd : p₁.memberNames.Nodup) :
     ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∃ ty : Expr,
       ConLeche.nestCanonCrest p₁.memberNames (p₁.lps.map .param) p₁.nP (blkCtor p₁ c j).1.type
           = some (blkCrest p₁ c j) ∧
@@ -95,17 +99,17 @@ theorem blockCrest_facts
 of the formers' environment, the obligations at the run's datum and the real model at the
 constructors' environment. -/
 theorem blockCtorsStage
-    (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (m : EnvModel V env) [hOS : OpsSoundAt V ops env m.M] (hoff : OpsAt ops env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds ops env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt ops env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hresC : ∀ c ∈ p.allCtors, ConLeche.reservedBasisNames.contains c.1.name = false)
     (hnd : p.memberNames.Nodup) (hndC : (p.allCtors.map (·.1.name)).Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    (hsorts : ConLeche.BlockIdxSortsRun .verified env₁ p₁ p₁.members isorts) :
+    (hCtors : ConLeche.BlockCtorsRun ops env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun ops env₁ env₁.find? p₁ kinds nfs pos)
+    (hsorts : ConLeche.BlockIdxSortsRun ops env₁ p₁ p₁.members isorts) :
     (BlockData.ofRun m.M p₁ isorts).LvLocal ∧
     (∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∃ ty : Expr,
       ConLeche.nestCanonCrest p₁.memberNames (p₁.lps.map .param) p₁.nP (blkCtor p₁ c j).1.type
@@ -140,9 +144,10 @@ theorem blockCtorsStage
   have hnd₁ : p₁.memberNames.Nodup := by rw [hnm]; exact hnd
   -- the dummy model of the formers' environment
   obtain ⟨m₁, hag₁, -, hoff₁, hcov₁, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
+  replace hoff₁ : OpsAt ops env₁ m₁.M := opsAt m₁ hag₁ hoff₁
   have hrun := rootRunS_of m₁.wf hInd hAt hlps hClps hCtors hPos
   -- the nested kit: its frame rule `frameReadS_of`, its coverage the dummy model's
-  let K : ∀ ψ : Name → Nat, ContAccKit m₁.M ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) env₁ :=
+  let K : ∀ ψ : Name → Nat, ContAccKit ops m₁.M ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) env₁ :=
     fun ψ => ContAccKit.nested m₁ ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁)
       (frameStepS_of (frameReadS_of m₁ hoff₁ ψ _ _))
   have hK : ∀ (ψ : Name → Nat) (c : Nat), c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →

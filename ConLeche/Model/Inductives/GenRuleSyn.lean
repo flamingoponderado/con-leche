@@ -42,7 +42,7 @@ open ConLeche (Env Expr Name Level ConstantVal ClassGen ClassCtor CheckMode
   closeLams TargetMajor ClassRead)
 
 
-variable {mode : CheckMode}
+variable {ops : CheckerOps CheckM}
 
 /-! ## `closeLams`, bounded and reset -/
 

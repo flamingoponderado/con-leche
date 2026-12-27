@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenRecRules
 
 public section
@@ -33,6 +34,8 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor 
 universe w
 
 variable {V : Type w} [SetTheory V]
+set_option linter.unusedSectionVars false
+variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 
 /-! ## 1. Closing a prefix of free variables -/
 
@@ -140,7 +143,7 @@ the model `M'`, every use's level assignment): the row the pins reduce to. -/
 prefix (`GenRecRun.rule_at`, `auxRuleFire`), each scoped below the parameters
 (`ClassGenScoped.ds`), read under the prefix values as at them (`WD_abstractPrefix`). -/
 theorem genRulePins_of {M' : Name → List Nat → V}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hg : ClassGenScoped R.g) (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat}
     {isK : Bool} {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
