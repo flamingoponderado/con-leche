@@ -284,6 +284,7 @@ theorem genIhTy_graded_of_row {M : Name → List Nat → V} {φ : Name → Nat}
       openPisAtFvars n T 0 = some (xsO, restO) → g.nP + s < n → g.nP + s < g.pre.length →
       ScB (g.nP + s) (xsO.getD (g.nP + s) default).fvarTypeD →
       openPisAtFvars N (xsO.getD (g.nP + s) default).fvarTypeD g.pre.length = some (ys, rest2) →
+      (∃ r1 C us as, rest2 = .app r1 (Expr.mkAppN (.const C us) as)) →
       ∀ k, x.nF ≤ k → k < N → Frame (g.pre.length + k) (ys.getD k default).fvarTypeD →
       ∀ σ : Nat → V, FvarsOk M φ σ (ys.getD k default).fvarTypeD →
         WellDenotedTy M φ σ ρ₀ (ys.getD k default).fvarTypeD) :
@@ -386,8 +387,18 @@ theorem genIhTy_graded_of_row {M : Name → List Nat → V} {φ : Name → Nat}
     have := congrArg List.length h
     simp only [List.length_append, List.length_map, List.length_nil] at this
     omega
-  obtain ⟨ys, rest2, hop2, -, hdom2⟩ := open_of_erasedEq_closeTelescope (fvs.map g.binder ++ ihs)
+  obtain ⟨ys, rest2, hop2, hrest2, hdom2⟩ := open_of_erasedEq_closeTelescope (fvs.map g.binder ++ ihs)
     g.pre.length _ _ hbFs (closeOk_body_bounded hne hokm) (hTE ▸ hDk)
+  have hshape : ∃ r1 C us as, rest2 = .app r1 (Expr.mkAppN (.const C us) as) := by
+    rw [Expr.mkAppN_append_one] at hrest2
+    obtain ⟨r1, a, rfl, hEa⟩ : ∃ r1 a, rest2 = .app r1 a ∧
+        Expr.ErasedEq a (Expr.mkAppN (.const x.cv.name (g.cls.getD cls default).lvls)
+          ((g.cls.getD cls default).ds ++ fvs)) := by
+      cases rest2 <;> simp only [Expr.ErasedEq] at hrest2
+      exact ⟨_, _, rfl, hrest2.2⟩
+    obtain ⟨g', as', rfl, hg', -⟩ := ConLeche.erasedEq_mkAppN_inv _ hEa
+    cases g' <;> simp only [Expr.ErasedEq] at hg'
+    exact ⟨_, _, _, _, rfl⟩
   obtain ⟨hysl, hysS, -⟩ := ScB.openPis hop2 (hDkS.mono (by omega))
   have hkF : x.nF + l < (fvs.map g.binder ++ ihs).length := by simp; omega
   have hyk : x.nF + l < ys.length := by rw [hysl]; exact hkF
@@ -526,7 +537,7 @@ theorem genIhTy_graded_of_row {M : Name → List Nat → V} {φ : Name → Nat}
     rcases hcases lf hlf with ⟨j, hj, rfl⟩ | ⟨i, hi, rfl⟩
     · exact (hScO j (by omega)).2
     · exact (hScY i (by rw [hysl]; simp; omega)).2
-  have hfin := hrow xsO ys restO rest2 _ _ hopT hkn hkpre hDkS hop2 (x.nF + l) (Nat.le_add_right _ _) hkF
+  have hfin := hrow xsO ys restO rest2 _ _ hopT hkn hkpre hDkS hop2 hshape (x.nF + l) (Nat.le_add_right _ _) hkF
     hFr _ hσok
   rw [WDTy_erasedEq _ hH, hihl2] at hfin
   exact hfin
@@ -542,7 +553,7 @@ theorem genIhTy_graded {env : Env} {M : Name → List Nat → V}
     {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : ConLeche.TyLane ops env g.pre.length T) (hTf : T.hasFvar = false)
+    (hinf : ConLeche.TyLane ops env g.nP g.pre.length T) (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
     {s cls : Nat} {C : Name} (hslot : genSlotOf g cls C = some s) {x : ClassCtor}
     (hx : x ∈ g.ctors.getD cls []) (hxC : x.cv.name = C)
@@ -560,8 +571,9 @@ theorem genIhTy_graded {env : Env} {M : Name → List Nat → V}
           (closeTelescope (bs.map g.binder) (g.pre.length + x.nF)
             (Expr.mkAppN (g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs]))) := by
   refine genIhTy_graded_of_row hg hT hmot0 hTf hWT hslot hx hxC hfind hrule ?_
-  intro xsO ys restO rest2 n N hopT hkn hkpre hDkS hop2 k _ hk hFr σ hσ
-  exact domOk_row hcl (hinf.minor hopT (g.nP + s) hkn hkpre hop2 k hk) hFr hσ
+  intro xsO ys restO rest2 n N hopT hkn hkpre hDkS hop2 ⟨r1, C', us, as, hr⟩ k _ hk hFr σ hσ
+  subst hr
+  exact domOk_row hcl (hinf.minor hopT (g.nP + s) hkn (Nat.le_add_right _ _) hkpre hop2 k hk) hFr hσ
 
 /-! ## 6. The calls of a graded `ih` binder -/
 
@@ -641,7 +653,7 @@ theorem genCallTy_fit {env : Env} {M : Name → List Nat → V}
     {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : ConLeche.TyLane ops env g.pre.length T) (hTf : T.hasFvar = false)
+    (hinf : ConLeche.TyLane ops env g.nP g.pre.length T) (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
     {c j : Nat} (R : GenRuleRun g rd K c j) :
     ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs → ∀ fs : List V,
@@ -702,7 +714,7 @@ theorem genCallTy_of {env : Env} {M : Name → List Nat → V}
     {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : ConLeche.TyLane ops env g.pre.length T) (hTf : T.hasFvar = false)
+    (hinf : ConLeche.TyLane ops env g.nP g.pre.length T) (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
     {C : TgtCls V} (hrun : ∀ c, c < K → ∀ j, j < C.nCt c → GenRuleRun g rd K c j)
     (hdecl : ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →

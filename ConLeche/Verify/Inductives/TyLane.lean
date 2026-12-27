@@ -19,20 +19,17 @@ public section
 # What the recursor stage reads of the inference of a generated recursor type
 
 `classConstOk` infers the generated type `T` as a whole; the model of the recursor stage reads
-the answers on pieces of it, at the frames of their own openers.  `TyLane ops env P T` lists
-them (`P`: the length of the rule prefix, i.e. of the parameters, motives and minor premises):
+the answers on pieces of it, at the frames of their own openers.  `TyLane ops env nP P T` lists
+them (`nP`: the number of parameters; `P`: the length of the rule prefix, i.e. of the
+parameters, motives and minor premises).  Both are about a MINOR PREMISE: a prefix domain past
+the parameters that ends in an application to a constructor application.
 
-* `dom`: every binder domain of `T`, opened, is inferred and its type ensured a sort;
-* `minor`: the same for every binder of a prefix domain, opened at depth `P` (the fields and
-  the `ih`s of a minor premise);
+* `minor`: every binder of a minor premise, opened at depth `P` (the fields and the `ih`s), is
+  inferred and its type ensured a sort;
 * `spine`: the parameter spine of the constructor in a minor premise's conclusion is
-  checked argument by argument (`SpineRow`) against the constructor's stored type;
-* `major`: every argument of the last binder's domain (the major premise's: the class's
-  parameters and indices) is inferred;
-* `count`: a variable of a type ending in a sort is fully applied at the end of a binder's
-  telescope (the motive in an `ih`).
+  checked argument by argument (`SpineRow`) against the constructor's stored type.
 
-At con-leche's own operations all five follow by inverting the one inference
+At con-leche's own operations both follow by inverting the one inference
 (`tyLane_pure`); any other operations record supplies them by its own queries.
 -/
 
@@ -54,36 +51,24 @@ an application may run in its eager mode). -/
   | _, _ :: _ => False
 
 /-- **The pieces of a generated recursor type the model reads** (see the module docstring). -/
-structure TyLane (ops : CheckerOps CheckM) (env : Env) (P : Nat) (T : Expr) : Prop where
-  dom : ∀ {n : Nat} {fvs : List Expr} {o : Expr}, openPisAtFvars n T 0 = some (fvs, o) →
-    ∀ k, k < n → DomOk ops env k (fvs.getD k default).fvarTypeD
+structure TyLane (ops : CheckerOps CheckM) (env : Env) (nP P : Nat) (T : Expr) : Prop where
   minor : ∀ {n : Nat} {fvs : List Expr} {o : Expr}, openPisAtFvars n T 0 = some (fvs, o) →
-    ∀ k, k < n → k < P → ∀ {N : Nat} {ys : List Expr} {r : Expr},
-      openPisAtFvars N (fvs.getD k default).fvarTypeD P = some (ys, r) →
+    ∀ k, k < n → nP ≤ k → k < P → ∀ {N : Nat} {ys : List Expr} {r1 : Expr} {C : Name}
+      {us : List Level} {as : List Expr},
+      openPisAtFvars N (fvs.getD k default).fvarTypeD P =
+        some (ys, .app r1 (Expr.mkAppN (.const C us) as)) →
       ∀ i, i < N → DomOk ops env (P + i) (ys.getD i default).fvarTypeD
   spine : ∀ {n : Nat} {fvs : List Expr} {o : Expr}, openPisAtFvars n T 0 = some (fvs, o) →
-    ∀ k, k < n → k < P → ∀ {N : Nat} {ys : List Expr} {r1 : Expr} {C : Name} {us : List Level}
-      {ds bs : List Expr},
+    ∀ k, k < n → nP ≤ k → k < P → ∀ {N : Nat} {ys : List Expr} {r1 : Expr} {C : Name}
+      {us : List Level} {ds bs : List Expr},
       openPisAtFvars N (fvs.getD k default).fvarTypeD P =
         some (ys, .app r1 (Expr.mkAppN (Expr.mkAppN (.const C us) ds) bs)) →
       ∃ ci, env.find? C = some ci ∧ us.length = ci.toConstantVal.levelParams.length ∧
         ((ci.toConstantVal.type.stripPis ds.length).isSome = true →
           SpineRow ops env (P + N)
             (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us) ds)
-  major : ∀ {k : Nat} {fvs : List Expr} {o : Expr}, openPisAtFvars (k + 1) T 0 = some (fvs, o) →
-    (∀ A B, o ≠ .forallE A B) → ∀ (f : Expr) (as : List Expr),
-      (fvs.getD k default).fvarTypeD = Expr.mkAppN f as →
-      ∀ i, i < as.length → ∃ ta, ops.inferType env k (as.getD i default) = .ok ta
-  count : ∀ {n : Nat} {fvs : List Expr} {o : Expr}, openPisAtFvars n T 0 = some (fvs, o) →
-    ∀ k, k < n → k < P → ∀ {N : Nat} {ys : List Expr} {r : Expr},
-      openPisAtFvars N (fvs.getD k default).fvarTypeD P = some (ys, r) →
-      ∀ i, i < N → ∀ d', d' ≤ P + i → Expr.WScoped d' (ys.getD i default).fvarTypeD →
-      ∀ {m : Nat} {zs : List Expr} {j : Nat} {A : Expr} {as : List Expr},
-        openPisAtFvars m (ys.getD i default).fvarTypeD d' =
-          some (zs, Expr.mkAppN (.fvar j A) as) →
-        ∀ {q : Nat} {s : Level}, EndsInSort q s A → as.length = q
 
-/-! ## The five, at the pure operations -/
+/-! ## The two, at the pure operations -/
 
 /-- **A successful inference of a telescope infers every opened domain** at its depth, its type
 a sort. -/
@@ -149,25 +134,10 @@ theorem spineRow_of_infer {env : Env} {d : Nat} :
     exact ⟨.inr ⟨ta, hta, (Rules.bridgeAt env _).2.2.1 hde⟩,
       spineRow_of_infer as hinf' htfa (Expr.stripPis_instantiate1_isSome _ 0 hsp0)⟩
 
-/-- **An inferred application spine infers every argument.** -/
-theorem infer_mkAppN_arg {env : Env} {d : Nat} :
-    ∀ (as : List Expr) {f t : Expr},
-      inferTypeCore .verified false env d (Expr.mkAppN f as) = .ok t →
-      ∀ i, i < as.length → ∃ ta,
-        inferTypeCore .verified false env d (as.getD i default) = .ok ta
-  | [], _, _, _, i, hi => absurd hi (Nat.not_lt_zero _)
-  | a :: as, f, t, h, i, hi => by
-    cases i with
-    | zero =>
-      obtain ⟨tfa, hfa⟩ := inferTypeCore_mkAppN_fn_inv as (f := .app f a) h
-      obtain ⟨-, -, -, -, -, -, ta, hta, -⟩ := inferTypeCore_app_inv' hfa
-      exact ⟨ta, hta⟩
-    | succ i => exact infer_mkAppN_arg as (f := .app f a) h i (by simpa using hi)
-
-/-- **The inference of a closed type gives the five pieces**, at con-leche's own operations. -/
-theorem tyLane_pure {env : Env} (hwf : EnvWF env) {P : Nat} {T S : Expr}
+/-- **The inference of a closed type gives the two pieces**, at con-leche's own operations. -/
+theorem tyLane_pure {env : Env} (hwf : EnvWF env) {nP P : Nat} {T S : Expr}
     (hinf : inferTypeCore .verified false env 0 T = .ok S) (hT : ScB 0 T) :
-    TyLane (pureOps .verified) env P T := by
+    TyLane (pureOps .verified) env nP P T := by
   have hdom : ∀ {n : Nat} {fvs : List Expr} {o : Expr}, openPisAtFvars n T 0 = some (fvs, o) →
       ∀ k, k < n → DomOk (pureOps .verified) env k (fvs.getD k default).fvarTypeD := by
     intro n fvs o hop k hk
@@ -191,11 +161,11 @@ theorem tyLane_pure {env : Env} (hwf : EnvWF env) {P : Nat} {T S : Expr}
     rw [inferTypeCore_depth_inv hwf (Expr.WScoped.to_wscopedB (hD.mono (by omega)).1)
       (Expr.WScoped.to_wscopedB hD.1)]
     exact ht
-  refine ⟨hdom, ?_, ?_, ?_, ?_⟩
-  · intro n fvs o hop k hk hP N ys r hop2 i hi
+  refine ⟨?_, ?_⟩
+  · intro n fvs o hop k hk _ hP N ys r1 C us as hop2 i hi
     obtain ⟨t, ht, -⟩ := hat hop k hk hP
     exact infer_openPis_dom N hop2 ht i hi
-  · intro n fvs o hop k hk hP N ys r1 C us ds bs hop2
+  · intro n fvs o hop k hk _ hP N ys r1 C us ds bs hop2
     obtain ⟨t, ht, -⟩ := hat hop k hk hP
     have hR : ∃ tR, inferTypeCore .verified false env (P + N)
         (.app r1 (Expr.mkAppN (Expr.mkAppN (.const C us) ds) bs)) = .ok tR := by
@@ -214,36 +184,5 @@ theorem tyLane_pure {env : Env} (hwf : EnvWF env) {P : Nat} {T S : Expr}
     obtain ⟨ci, hci, hcil, rfl⟩ := Rules.inferTypeCore_const_inv_full htc
     exact ⟨ci, hci, hcil, fun hsp => spineRow_of_infer ds hthd htc
       (Expr.stripPis_instantiateLevelParams_isSome _ _ _ hsp)⟩
-  · intro k fvs o hop _ f as he i hi
-    obtain ⟨t, -, ht, -⟩ := hdom hop k (Nat.lt_succ_self k)
-    rw [he] at ht
-    exact infer_mkAppN_arg as ht i hi
-  · intro n fvs o hop k hk hP N ys r hop2 i hi d' hd' hWS m zs j A as hop3 q s hends
-    obtain ⟨t, ht, hD⟩ := hat hop k hk hP
-    obtain ⟨t2, u2, ht2, hu2⟩ := infer_openPis_dom N hop2 ht i hi
-    obtain ⟨hl, hs, -⟩ := ScB.openPis hop2 hD
-    obtain ⟨ty, hye, hty⟩ := hs i _ (List.getElem?_eq_getElem (by omega))
-    have hDi : ScB (P + i) (ys.getD i default).fvarTypeD := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some, hye]
-      simpa [Expr.fvarTypeD] using hty
-    have hu2' := ensureSortCore_inv hu2
-    have hR : ∃ d'' tR uR, inferTypeCore .verified false env d'' (Expr.mkAppN (.fvar j A) as)
-        = .ok tR ∧ whnf .verified false env d'' tR = .ok (.sort uR) := by
-      cases m with
-      | zero =>
-        simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at hop3
-        obtain ⟨-, hr⟩ := hop3
-        exact ⟨P + i, t2, u2, by rw [← hr]; exact ht2, hu2'⟩
-      | succ m =>
-        have h2 : inferTypeCore .verified false env d' (ys.getD i default).fvarTypeD = .ok t2 := by
-          rw [inferTypeCore_depth_inv hwf (Expr.WScoped.to_wscopedB hWS)
-            (Expr.WScoped.to_wscopedB hDi.1)]
-          exact ht2
-        obtain ⟨bt, ub, hbt, hub⟩ := inferTypeCore_openPis_body m hop3 h2
-        exact ⟨_, bt, ub, hbt, ensureSortCore_inv hub⟩
-    obtain ⟨d'', tR, uR, hR, hw⟩ := hR
-    obtain ⟨tf, hf⟩ := inferTypeCore_mkAppN_fn_inv as hR
-    obtain ⟨-, rfl⟩ := Rules.inferTypeCore_fvar_inv hf
-    exact inferTypeCore_mkAppN_endsInSort_len as hf hends hR hw
 
 end ConLeche

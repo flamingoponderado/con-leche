@@ -7,6 +7,7 @@ import ConLeche.Model.Inductives.NodeTrueVal
 public import ConLeche.Model.Inductives.StackBaseRun
 import ConLeche.Model.Inductives.ContHoleTy
 import ConLeche.Model.Inductives.GenOutLive
+import ConLeche.Model.Inductives.GenOpenRun
 import ConLeche.Model.Inductives.RunEnv
 import ConLeche.Model.Inductives.BlockFormers
 import ConLeche.Model.Inductives.BlockTables

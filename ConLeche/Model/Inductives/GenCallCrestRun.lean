@@ -84,10 +84,7 @@ theorem genIhdS_x {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGe
     | none => intro k y hk; exact nomatch hk
     | some p =>
       obtain ⟨bs, idx⟩ := p
-      unfold ClassGen.ihParts at hP
-      obtain ⟨⟨ys, leaf⟩, hop2, hP⟩ := Option.bind_eq_some_iff.mp hP
-      simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at hP
-      obtain ⟨rfl, -⟩ := hP
+      obtain ⟨leaf, hop2, -⟩ := ConLeche.ClassGen.ihParts_inv hP
       exact ConLeche.openPisAtFvars_index _ _ _ hop2
   rw [eval_mkAppN, ← List.foldl_map (g := fun v (a : V) => app v a), hfv, eval_fvar]
   have hlen : ((P.getD ([], [])).1).length = as.length := by

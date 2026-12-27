@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenOutLive
+public import ConLeche.Model.Inductives.GenOpenRun
 import ConLeche.Model.IndTier
 import ConLeche.Model.DeclsRun
 public section

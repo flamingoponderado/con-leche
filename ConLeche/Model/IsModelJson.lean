@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenOutLive
+public import ConLeche.Model.Inductives.GenOpenRun
 import ConLeche.Model.PureChecker
 public import ConLeche.Driver.Cli
 import ConLeche.IsModel

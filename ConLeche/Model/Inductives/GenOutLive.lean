@@ -2,11 +2,12 @@ module
 
 public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.OpsSound
-public import ConLeche.Model.Inductives.GenOpenRun
+public import ConLeche.Model.Inductives.GenWalkBlkRun
+public import ConLeche.Model.Inductives.GenBlockFields
+public import ConLeche.Model.Inductives.GenWOutRun
 import ConLeche.Model.Inductives.GenExtraRun
 import ConLeche.Model.Inductives.GenIndRun
 import ConLeche.Model.Inductives.ContKey
-import ConLeche.Model.Inductives.GenWOutRun
 import ConLeche.Model.Inductives.BlockRecs
 import ConLeche.Model.Inductives.RunEnv
 import ConLeche.Model.Inductives.GenRecTyping

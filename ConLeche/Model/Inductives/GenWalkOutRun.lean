@@ -376,9 +376,8 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
       simp at this
   have hopW : ∃ xsO leaf', ConLeche.openPisAtFvars r.2.2 (ws.getD r.1 default)
       (R.g.pre.length + x.nF) = some (xsO, leaf') := by
-    unfold ConLeche.ClassGen.ihParts at hpart
-    obtain ⟨⟨xsO, leaf'⟩, h1, -⟩ := Option.bind_eq_some_iff.mp hpart
-    exact ⟨xsO, leaf', h1⟩
+    obtain ⟨leaf', h1, -⟩ := ConLeche.ClassGen.ihParts_inv hpart
+    exact ⟨xsI, leaf', h1⟩
   obtain ⟨xsO, leaf', hopW⟩ := hopW
   have hsF' : ∀ v, v < (rootCtx p env₁).hiAt 0 + r.1 → (s v).fvarsBelow (R.g.pre.length + x.nF) :=
     fun v hv => (hsF v hv).1

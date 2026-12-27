@@ -361,6 +361,35 @@ theorem ClassGen.recs_mem {x : ClassCtor} {i t tele : Nat}
     exact ⟨hi', hk⟩
   · exact nomatch hg
 
+/-- **The parts of an inductive hypothesis, inverted**: the opening, the index
+arguments and their number. -/
+theorem ClassGen.ihParts_inv {g : ClassGen} {t tele d : Nat} {w : Expr}
+    {xs idx : List Expr} (h : g.ihParts t tele w d = some (xs, idx)) :
+    ∃ leaf, openPisAtFvars tele w d = some (xs, leaf) ∧
+      idx = leaf.getAppArgs.drop (g.cls.getD t default).nPc ∧
+      leaf.getAppArgs.length = (g.cls.getD t default).nPc + (g.cls.getD t default).nIdx := by
+  unfold ClassGen.ihParts at h
+  obtain ⟨⟨xs', leaf⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
+  dsimp only at h
+  split at h
+  · next hl =>
+    simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨leaf, hop, rfl, by simpa using hl⟩
+  · exact nomatch h
+
+/-- The parts of an inductive hypothesis from an opening whose leaf carries all the
+arguments. -/
+theorem ClassGen.ihParts_of {g : ClassGen} {t tele d : Nat} {w : Expr}
+    {xs : List Expr} {leaf : Expr} (hop : openPisAtFvars tele w d = some (xs, leaf))
+    (hl : leaf.getAppArgs.length = (g.cls.getD t default).nPc + (g.cls.getD t default).nIdx) :
+    g.ihParts t tele w d = some (xs, leaf.getAppArgs.drop (g.cls.getD t default).nPc) := by
+  unfold ClassGen.ihParts
+  rw [hop]
+  show (if leaf.getAppArgs.length == _ then _ else _) = _
+  rw [ite_eq_left (by simpa using hl)]
+  rfl
+
 /-- **An inductive hypothesis's parts**: the telescope of a recursive
 field's walked type `w` opened at `e`, and its index arguments. -/
 theorem ClassGen.ihParts_scoped {g : ClassGen} {t tele d e : Nat} {w : Expr}
@@ -369,10 +398,7 @@ theorem ClassGen.ihParts_scoped {g : ClassGen} {t tele d e : Nat} {w : Expr}
     xs.length = tele ∧
       (∀ (k : Nat) (x : Expr), xs[k]? = some x → ∃ ty, x = .fvar (e + k) ty ∧ ScB (e + k) ty) ∧
       ∀ a ∈ idx, ScB (e + tele) a := by
-  unfold ClassGen.ihParts at h
-  obtain ⟨⟨xs', leaf⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
-  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨leaf, hop, rfl, -⟩ := ClassGen.ihParts_inv h
   obtain ⟨hl, hxs, hleaf⟩ := ScB.openPis hop (hw.mono hde)
   exact ⟨hl, hxs, fun a ha => ScB.getAppArgs hleaf a (List.mem_of_mem_drop ha)⟩
 

@@ -70,6 +70,7 @@ public import ConLeche.Model.Inductives.GenWalkDerOwn
 public import ConLeche.Model.Inductives.GenWalkDerRes
 public import ConLeche.Model.Inductives.GenWalkDerSyn
 public import ConLeche.Model.Inductives.GenWalkDerRun
+public import ConLeche.Model.Inductives.GenClassFam
 public import ConLeche.Model.Inductives.GenNodeTieRun
 public import ConLeche.Model.Inductives.NodeMonoRun
 public import ConLeche.Model.Inductives.NodeMonoTyRun

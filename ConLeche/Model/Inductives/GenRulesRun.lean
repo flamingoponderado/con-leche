@@ -57,7 +57,10 @@ theorem genRun_rules
     (hdeclR : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
       RNF envC (genCtorAt R.g R.rd c j).tyD)
     (hsub : GenLpsSub pp DB) (hlive : GenParamsLive mC R.g R.rd out.length DB Dc mc cvc)
-    (hind : GenClassInd mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) :
+    (hind : GenClassInd mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
+    (hpin : ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
+      ∀ c, c < out.length → (genCi R.g R.rd c).member = none →
+        ∀ d ∈ (genCi R.g R.rd c).ds, WellDenoted mC.M ψ (setFs σ₀ 0 xs) ρ₀ d) :
     ∀ hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
     ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
     (rules : List RecRule), envC.find? n = none →
@@ -97,7 +100,7 @@ theorem genRun_rules
       width := genRun_width R mC hoff hg hnames hL hM hO HH hidxL hdeclR hdecl φ hn hf hrl hfld
       propCase := genRun_propCase R mC hg hnames hL hM hO hlic hres hown φ hn hf hrl hcf hlv
       fields := hfld
-      pinDs := genRun_pinDs R mC hoff hg φ hn hf
+      pinDs := genRun_pinDs R mC hoff hg hpin φ hn hf
       kwit := genRun_kwit R mC hC hS hg hL hM hO hown hsub φ hn hf hrl
       lvAt := hlvAt
       extraT := genRun_extraT hwf R mC hC hS hg hL hM hO hown hsub φ hn hf hrl

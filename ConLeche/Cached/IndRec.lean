@@ -82,7 +82,10 @@ def _root_.ConLeche.ClassGen.motiveTyC (g : ClassGen) (c d : Nat) : Option Expr 
 def _root_.ConLeche.ClassGen.ihPartsC (g : ClassGen) (t : Nat) (tele : Nat) (w : Expr) (d : Nat) :
     Option (List Expr × List Expr) := do
   let (xs, leaf) ← openPisAtFvarsC tele w d
-  pure (xs, (Expr.getAppArgsC leaf).drop (g.cls.getD t default).nPc)
+  let as := Expr.getAppArgsC leaf
+  if as.length == (g.cls.getD t default).nPc + (g.cls.getD t default).nIdx then
+    pure (xs, as.drop (g.cls.getD t default).nPc)
+  else none
 
 /-- The cached `ClassGen.minorTy`. -/
 def _root_.ConLeche.ClassGen.minorTyC (g : ClassGen) (c : Nat) (x : ClassCtor) (d : Nat) :

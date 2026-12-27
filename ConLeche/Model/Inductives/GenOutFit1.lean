@@ -310,7 +310,7 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env 
     (φ : Name → Nat) {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hlane : ConLeche.TyLane ops env g.pre.length T) (hTf : T.hasFvar = false)
+    (hlane : ConLeche.TyLane ops env g.nP g.pre.length T) (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy m.M φ σ₀ ρ₀ T)
     {s cls : Nat} {C : Name} (hslot : genSlotOf g cls C = some s) {x : ClassCtor}
     (hx : x ∈ g.ctors.getD cls []) (hxC : x.cv.name = C)
@@ -328,7 +328,7 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OpsAt ops env 
           ((g.cls.getD cls default).ds.map (eval m.M φ (setFs σ₀ 0 xs) ρ₀)) := by
   refine genMinor_ctorFit_of_row m φ hg hT hmot0 hTf hWT hslot hx hxC hfind hrule ?_
   intro xsO ys restO r1 ds' bs' n N hopT hkn hkpre hDkS hop2 hdl hFhd
-  obtain ⟨ci, hci, hcil, hrow⟩ := hlane.spine hopT _ hkn hkpre hop2
+  obtain ⟨ci, hci, hcil, hrow⟩ := hlane.spine hopT _ hkn (Nat.le_add_right _ _) hkpre hop2
   refine ⟨ci, hci, hcil, fun σ hσ => ?_⟩
   have hsp0 : (ci.toConstantVal.type.stripPis ds'.length).isSome = true := by
     rw [hdl]; exact hsp ci hci

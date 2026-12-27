@@ -590,9 +590,8 @@ theorem genWalkDerSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
     fun v hv => (hsF v hv).2
   have hopW : ∃ xsO leaf', ConLeche.openPisAtFvars r.2.2 (ws.getD r.1 default)
       (R.g.pre.length + x.nF) = some (xsO, leaf') := by
-    unfold ConLeche.ClassGen.ihParts at hpart
-    obtain ⟨⟨xsO, leaf'⟩, h1, -⟩ := Option.bind_eq_some_iff.mp hpart
-    exact ⟨xsO, leaf', h1⟩
+    obtain ⟨leaf', h1, -⟩ := ConLeche.ClassGen.ihParts_inv hpart
+    exact ⟨xsI, leaf', h1⟩
   obtain ⟨xsO, leaf', hopW⟩ := hopW
   have hgW : genW R.g (genCtorAt R.g R.rd c j) r.1 = ws.getD r.1 default := by
     simp only [genW, genFvs, hgx, hop, hws', Option.map_some, Option.getD_some]

@@ -360,10 +360,7 @@ omit [SetTheory V] in
 /-- The binders and the leaf of an `ih`: its variables are free variables. -/
 theorem ihParts_fvars {g : ClassGen} {t tele : Nat} {w : Expr} {d : Nat} {xs idx : List Expr}
     (h : g.ihParts t tele w d = some (xs, idx)) : ∀ y ∈ xs, ∃ i T, y = .fvar i T := by
-  unfold ClassGen.ihParts at h
-  obtain ⟨⟨ys, leaf⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
-  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, -⟩ := h
+  obtain ⟨leaf, hop, -⟩ := ConLeche.ClassGen.ihParts_inv h
   intro y hy
   obtain ⟨k, hk⟩ := List.getElem?_of_mem hy
   obtain ⟨T, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ hop k y hk

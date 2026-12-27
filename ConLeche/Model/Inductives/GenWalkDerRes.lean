@@ -6,6 +6,7 @@ import ConLeche.Model.Inductives.GenRuleDec
 import ConLeche.Verify.Inductives.PosKeyLeaves
 import ConLeche.Model.Inductives.GenNodeFamFit
 import ConLeche.Model.Inductives.GenOutLive
+import ConLeche.Model.Inductives.GenOpenRun
 import ConLeche.Model.Inductives.ContKey
 import ConLeche.Model.Inductives.GenWalkSynRun
 import ConLeche.Model.Env.CanonCrest

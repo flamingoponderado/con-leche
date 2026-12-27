@@ -488,7 +488,7 @@ theorem genRun_decl_lfp
 set_option maxHeartbeats 1600000 in
 -- the stored type opened twice (to the minor slot, then to the `ih` binder), the binder's
 -- motive application inverted: one long syntactic chain
-/-- **`GenStageInputs.idxLen` at a run**: from the stored type's inference. -/
+/-- **`GenStageInputs.idxLen` at a run**: the generator counted them (`ClassGen.ihParts`). -/
 theorem genRun_idxLen
     (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hwf : ConLeche.EnvWF envC) (hg : ConLeche.ClassGenScoped R.g) (hnd : GenCtorNames R.g) :
@@ -510,22 +510,10 @@ theorem genRun_idxLen
   have hxe : x = (R.g.ctors.getD cls [])[j] := by
     rw [← hxdef, genCtorAt, hgc, List.getD_eq_getElem?_getD (l := R.g.ctors.getD cls []),
       List.getElem?_eq_getElem hj, Option.getD_some]
-  obtain ⟨-, -, -, hTf, -⟩ := ConLeche.classConstOk_inv hok
-  change gty.hasFvar = false at hTf
-  have hlane : ConLeche.TyLane ops envC R.g.pre.length gty := by
-    have h := R.lane c _ ho
-    rwa [(R.prefix_eq hg hc).1] at h
   obtain ⟨-, hall⟩ := ConLeche.classRulesOk_run hrules
   obtain ⟨gen, -, -, hgen, -⟩ := hall j _ (List.getElem?_eq_getElem hj)
   rw [← hxe] at hgen
   obtain ⟨s, _fvs0, _res0, _ws0, _ihs0, hslot, -, -, -, -, -, hihsR⟩ := classGenRule_spec hgen
-  have hmem : x ∈ R.g.ctors.getD cls [] := by rw [hxe]; exact List.getElem_mem hj
-  have hfind : (R.g.ctors.getD cls []).find? (·.cv.name == x.cv.name) = some x := by
-    obtain ⟨x', hx'⟩ : ∃ x', (R.g.ctors.getD cls []).find? (·.cv.name == x.cv.name) = some x' := by
-      cases h : (R.g.ctors.getD cls []).find? (·.cv.name == x.cv.name) with
-      | some x' => exact ⟨x', rfl⟩
-      | none => exact absurd (List.find?_eq_none.mp h _ hmem) (by simp)
-    rw [hx', find?_name_self (hnd _) hmem hx']
   -- the recursive field and its callee
   obtain ⟨l, hl, hql⟩ := List.getElem_of_mem hq
   have hqe : x.recs[l]? = some q := by rw [List.getElem?_eq_getElem hl, hql]
@@ -536,184 +524,7 @@ theorem genRun_idxLen
   have hcal : genClsOf R.rd (genRecIdx R.rd q.2.1) = q.2.1 := by
     simp [genClsOf, List.getD_eq_getElem?_getD, hrc]
   rw [genCi, hcal]
-  -- the minor slot's syntax
-  obtain ⟨ihs0, hs⟩ := genSlotOf_spec hslot
-  obtain ⟨Tm, ws', ihs, hpreT, hTs, hws', hihl, hihE, hihB, -, hTE, hokm⟩ :=
-    genMinor_syn hg hs hmem rfl hfind hgen hop
-  obtain rfl : ws = ws' := (Option.some.inj (hws'.symm.trans hws)).symm
-  obtain ⟨bs', idx', hparts', hmq, hihl'⟩ := hihE l q hqe
-  obtain ⟨rfl, rfl⟩ : bs = bs' ∧ idx = idx' := by
-    have := hparts.symm.trans hparts'
-    simp only [Option.some.injEq, Prod.mk.injEq] at this
-    exact this
-  -- the callee class's motive type
-  have hqm : (q.1, q.2.1, q.2.2) ∈ x.recs := hq
-  obtain ⟨hq1, hkind⟩ := ConLeche.ClassGen.recs_mem hqm
-  have hkmem : ConLeche.ClassField.recursive q.2.1 q.2.2 ∈ x.kinds := by
-    have hk : q.1 < x.kinds.length := by
-      rcases Nat.lt_or_ge q.1 x.kinds.length with hk | hk
-      · exact hk
-      · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hk] at hkind
-        exact nomatch hkind
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some] at hkind
-    rw [← hkind]; exact List.getElem_mem hk
-  obtain ⟨sm, -, hsm⟩ := (hg.order s cls x.cv.name ihs0 hs).2 x hmem rfl q.2.1 q.2.2 hkmem
-  obtain ⟨hmotLt, Tmot, hmotTy, hpreMot⟩ := genMot_of hg hsm
-  have hends := ConLeche.ClassGen.motiveTy_endsInSort hmotTy
-  -- lengths and scoping
-  obtain ⟨-, hpreS⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
-  have hkpre : R.g.nP + s < R.g.pre.length := (List.getElem?_eq_some_iff.mp hpreT).1
-  have htyD' : ConLeche.ScB R.g.pre.length x.tyD := (hg.tyD cls x hmem).mono (by omega)
-  obtain ⟨hfl, hfvs0, -⟩ := ConLeche.ScB.openPis hop htyD'
-  have hll : l < ihs.length := by rw [hihl]; exact hl
-  have hfvsk : ∀ k, k < x.nF → ∃ ty, fvs.getD k default = .fvar (R.g.pre.length + k) ty ∧
-      ConLeche.ScB (R.g.pre.length + k) ty := by
-    intro k hk
-    obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem (by omega))
-    exact ⟨ty, by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega),
-      Option.getD_some, hye], hty⟩
-  have hwqOf : ∀ q' : Nat × Nat × Nat, q'.1 < x.nF →
-      ConLeche.ScB (R.g.pre.length + x.nF) (ws.getD q'.1 default) := fun q' hq' =>
-    ConLeche.ScB.targetPiDomsWith_getD hws ((hg.tyN cls x hmem).mono (by omega)) (fun a ha => by
-      obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
-      obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem hk)
-      rw [hye]; exact ConLeche.ScB.fvar (by omega) hty) (by omega)
-  have hihS : ∀ b ∈ ihs, ConLeche.ScB (R.g.pre.length + x.nF) b := by
-    intro b hb
-    obtain ⟨l', hl', rfl⟩ := List.getElem_of_mem hb
-    obtain ⟨q', hq'⟩ : ∃ q', x.recs[l']? = some q' :=
-      ⟨_, List.getElem?_eq_getElem (by rw [← hihl]; exact hl')⟩
-    obtain ⟨bs'', idx'', hparts'', hmq', hb''⟩ := hihE l' q' hq'
-    rw [List.getElem?_eq_getElem hl'] at hb''
-    rw [Option.some.inj hb'']
-    have hq1' := (ConLeche.ClassGen.recs_mem (List.mem_of_getElem? hq')).1
-    exact (genIh_close hfvsk hq1' (hwqOf q' hq1') hmq' hparts'').2
-  -- the stored type opened to its minor slot
-  obtain ⟨ifs, maj, -, -, hTE', hnds, hbody⟩ := ConLeche.classGenRecTy_spec hg hT
-  have hTb : gty.looseBVarsBounded 0 = true := by
-    rw [hTE']; exact ConLeche.closeTelescope_bounded _ 0 _ hnds hbody
-  have hTScB : ConLeche.ScB 0 gty := ⟨ConLeche.Expr.WScoped.of_not_hasFvar hTf, hTb⟩
-  obtain ⟨xsO, restO, hopT, -, hdomT⟩ := open_of_erasedEq_closeTelescope
-    (R.g.pre ++ ifs.map R.g.binder ++ [maj]) 0 _ gty hnds hbody
-    (by rw [hTE']; exact ConLeche.Expr.ErasedEq.rfl _)
-  obtain ⟨hxsOl, hxsO, -⟩ := ConLeche.ScB.openPis hopT hTScB
-  have hkn : R.g.nP + s < (R.g.pre ++ ifs.map R.g.binder ++ [maj]).length := by simp; omega
-  have hkO : R.g.nP + s < xsO.length := by rw [hxsOl]; exact hkn
-  have hnth : ∀ j, j < R.g.pre.length →
-      (R.g.pre ++ ifs.map R.g.binder ++ [maj])[j]? = R.g.pre[j]? := fun j hj => by
-    rw [List.append_assoc, List.getElem?_append_left hj]
-  have hdomO : ∀ j, j < R.g.pre.length →
-      ConLeche.Expr.ErasedEq (xsO.getD j default).fvarTypeD (R.g.pre.getD j default) := by
-    intro j hj
-    have hjO : j < xsO.length := by rw [hxsOl]; simp; omega
-    refine hdomT j _ _ (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjO]; rfl) ?_
-    rw [hnth j hj, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]; rfl
-  have hScO : ∀ j, j < xsO.length → ConLeche.ScB j (xsO.getD j default).fvarTypeD := by
-    intro j hj
-    obtain ⟨ty, hye, hty⟩ := hxsO j _ (List.getElem?_eq_getElem hj)
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some, hye]
-    simpa [ConLeche.Expr.fvarTypeD] using hty
-  have hDk : ConLeche.Expr.ErasedEq (xsO.getD (R.g.nP + s) default).fvarTypeD Tm := by
-    have := hdomO _ hkpre
-    rwa [show R.g.pre.getD (R.g.nP + s) default = Tm by
-      rw [List.getD_eq_getElem?_getD, hpreT]; rfl] at this
-  have hDkS := hScO _ hkO
-  -- the minor domain, opened at the rule prefix
-  have hbFs : ∀ p ∈ fvs.map R.g.binder ++ ihs, p.looseBVarsBounded 0 = true := by
-    intro p hp
-    rcases List.mem_append.mp hp with hp | hp
-    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hp
-      exact (ConLeche.ScB.openPis_binders (fun _ => rfl) hop htyD' k _
-        (List.getElem?_eq_getElem hk)).2
-    · exact (hihS p hp).2
-  have hne : fvs.map R.g.binder ++ ihs ≠ [] := by
-    intro h
-    have := congrArg List.length h
-    simp only [List.length_append, List.length_map, List.length_nil] at this
-    omega
-  obtain ⟨ys, rest2, hop2, -, hdom2⟩ := open_of_erasedEq_closeTelescope (fvs.map R.g.binder ++ ihs)
-    R.g.pre.length _ _ hbFs (closeOk_body_bounded hne hokm) (hTE ▸ hDk)
-  obtain ⟨hysl, hysS, -⟩ := ConLeche.ScB.openPis hop2 (hDkS.mono (by omega))
-  have hkF : x.nF + l < (fvs.map R.g.binder ++ ihs).length := by simp; omega
-  have hyk : x.nF + l < ys.length := by rw [hysl]; exact hkF
-  have hH : ConLeche.Expr.ErasedEq (ys.getD (x.nF + l) default).fvarTypeD
-      (closeTelescope (bs.map R.g.binder) (R.g.pre.length + x.nF)
-        (Expr.mkAppN (R.g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs]))) := by
-    refine hdom2 (x.nF + l) (ys.getD (x.nF + l) default) _ (by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hyk]; rfl) ?_
-    rw [List.getElem?_append_right (by simp [hfl])]
-    simpa [hfl] using hihl'
-  have hHS : ConLeche.ScB (R.g.pre.length + (x.nF + l)) (ys.getD (x.nF + l) default).fvarTypeD := by
-    obtain ⟨ty, hye, hty⟩ := hysS _ _ (List.getElem?_eq_getElem hyk)
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hyk, Option.getD_some, hye]
-    simpa [ConLeche.Expr.fvarTypeD] using hty
-  have hHb : Expr.fvarsBelow (R.g.pre.length + x.nF) (ys.getD (x.nF + l) default).fvarTypeD :=
-    fvarsBelow_of_erasedEq hH (hihB _ (List.mem_of_getElem? hihl'))
-  -- a leaf of the `ih` binder below the rule prefix is a prefix opener with its domain
-  have hleafH : ∀ k A, k < R.g.pre.length →
-      (k, A) ∈ (ys.getD (x.nF + l) default).fvarTypeD.fvarLeaves →
-      A = (xsO.getD k default).fvarTypeD := by
-    intro k A hk hlf
-    rcases openPis_dom_leaf hop2 hyk hlf with h | ⟨i, -, hi⟩
-    · rcases openPis_dom_leaf hopT hkO h with h' | ⟨i', -, hi'⟩
-      · rw [ConLeche.Expr.fvarLeaves_eq_nil_of_not_hasFvar hTf] at h'; exact nomatch h'
-      · simp only [Nat.zero_add, Prod.mk.injEq] at hi'
-        obtain ⟨rfl, rfl⟩ := hi'
-        rfl
-    · simp only [Prod.mk.injEq] at hi; omega
-  -- the binder opened to its motive application
-  have hWS : ConLeche.Expr.WScoped (R.g.pre.length + x.nF)
-      (ys.getD (x.nF + l) default).fvarTypeD := ConLeche.WScoped.of_fvarsBelow hHS.1 hHb
-  obtain ⟨xs3, rest, hop3, hrestE⟩ : ∃ xs3 rest,
-      openPisAtFvars bs.length (ys.getD (x.nF + l) default).fvarTypeD (R.g.pre.length + x.nF) =
-        some (xs3, rest) ∧
-      ConLeche.Expr.ErasedEq rest
-        (Expr.mkAppN (R.g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs])) := by
-    by_cases hb : bs = []
-    · refine ⟨[], _, by rw [hb]; rfl, ?_⟩
-      have := hH; rw [hb] at this ⊢; exact this
-    · have hw := hwqOf q hq1
-      obtain ⟨-, hxs, -⟩ := ConLeche.ClassGen.ihParts_scoped hw (Nat.le_refl _) hparts
-      have hok := (genIh_close hfvsk hq1 hw hmq hparts).1
-      have hbnd : ∀ p ∈ bs.map R.g.binder, p.looseBVarsBounded 0 = true := by
-        intro p hp
-        obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hp
-        rw [List.getElem_map]
-        obtain ⟨ty, hye, hty⟩ := hxs k _ (List.getElem?_eq_getElem (by simpa using hk))
-        exact (ConLeche.ScB.binder R.g hye hty).2
-      have hne' : bs.map R.g.binder ≠ [] := by simpa using hb
-      obtain ⟨xs3, rest3, hop3, hrest3, -⟩ := open_of_erasedEq_closeTelescope (bs.map R.g.binder)
-        (R.g.pre.length + x.nF) _ _ hbnd (closeOk_body_bounded hne' hok) hH
-      exact ⟨xs3, rest3, by simpa using hop3, hrest3⟩
-  have hleafR : ∀ k A, k < R.g.pre.length → (k, A) ∈ rest.fvarLeaves →
-      (k, A) ∈ (ys.getD (x.nF + l) default).fvarTypeD.fvarLeaves := by
-    intro k A hk hlf
-    rcases ConLeche.Verify.openPisAtFvars_leaves _ hop3 (k, A) (Or.inl hlf) with h | h
-    · exact h
-    · obtain ⟨i, hi, hfi⟩ := List.getElem_of_mem h
-      obtain ⟨ty', hty'⟩ := ConLeche.openPisAtFvars_index _ _ _ hop3 i xs3[i]
-        (List.getElem?_eq_getElem hi)
-      rw [hty'] at hfi
-      simp only [Expr.fvar.injEq] at hfi
-      omega
-  rw [motVar_eq_genMotPos] at hrestE
-  obtain ⟨f', as', rfl, hf', has'⟩ := ConLeche.erasedEq_mkAppN_inv _ hrestE
-  match f', hf' with
-  | .fvar k A, hf' =>
-    simp only [ConLeche.Expr.ErasedEq] at hf'
-    subst hf'
-    have hlfR : (genMotPos R.g q.2.1, A) ∈ (Expr.mkAppN (.fvar (genMotPos R.g q.2.1) A) as').fvarLeaves :=
-      ConLeche.fvarLeaves_mkAppN_head as' (by simp [Expr.fvarLeaves])
-    have hA := hleafH _ _ hmotLt (hleafR _ _ hmotLt hlfR)
-    have hAE : ConLeche.Expr.ErasedEq A Tmot := by
-      have := hdomO _ hmotLt
-      rw [show R.g.pre.getD (genMotPos R.g q.2.1) default = Tmot by
-        rw [List.getD_eq_getElem?_getD, hpreMot]; rfl] at this
-      rw [hA]; exact this
-    have hendsA := ConLeche.EndsInSort.of_erasedEq _ hAE hends
-    have := hlane.count hopT _ hkn hkpre hop2 (x.nF + l) hkF (R.g.pre.length + x.nF) (by omega)
-      hWS hop3 hendsA
-    rw [has', List.length_append, List.length_singleton] at this
-    omega
+  obtain ⟨leaf, -, rfl, hln⟩ := ConLeche.ClassGen.ihParts_inv hparts
+  rw [List.length_drop, hln, Nat.add_sub_cancel_left]
 
 end ConLeche.Model

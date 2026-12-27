@@ -826,7 +826,7 @@ structure GenRecRun (ops : CheckerOps CheckM) (fe₁ : FEnv) (env₁ : Env) (fe 
     cvGs rd.recCls = .ok out
   /-- the pieces of the generated types the model reads -/
   lane : ∀ (c : Nat) (t : ConstantVal × TargetMajor × List Expr), out[c]? = some t →
-    TyLane ops fe.env (p.rulePrefixAt c) t.1.type
+    TyLane ops fe.env p.nP (p.rulePrefixAt c) t.1.type
 
 /-- The generator of a run. -/
 @[expose] def GenRecRun.g {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
@@ -850,7 +850,7 @@ theorem genRecRun_of {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape} 
     (h : genRecCheck ops fe p nestedBit ctx.params st.ctorNfs.toList rd
       Ms₀ block = .ok out)
     (hlane : ∀ (c : Nat) (t : ConstantVal × TargetMajor × List Expr), out[c]? = some t →
-      TyLane ops fe.env (p.rulePrefixAt c) t.1.type) :
+      TyLane ops fe.env p.nP (p.rulePrefixAt c) t.1.type) :
     Nonempty (GenRecRun ops fe₁ env₁ fe p nestedBit pos block out) := by
   obtain ⟨C⟩ := checkBlockClasses_run hcls
   obtain ⟨S⟩ := genRecCheck_run h

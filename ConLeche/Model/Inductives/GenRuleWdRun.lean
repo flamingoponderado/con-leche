@@ -153,7 +153,7 @@ theorem genFam_callFit (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K 
     (hcl : OpsClaims ops env m.M ψ)
     {c0 : Nat} {T : Expr} (hT : ConLeche.classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : ConLeche.TyLane ops env g.pre.length T) (hTf : T.hasFvar = false)
+    (hinf : ConLeche.TyLane ops env g.nP g.pre.length T) (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy m.M ψ σ₀ ρ₀ T) {c j : Nat} (Rr : GenRuleRun g rd K c j)
     {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) {fs : List V}
     (hfs : FitsS (evalTele m.M ψ (setFs σ₀ 0 xs) (genCtorAt g rd c j).nF ρ₀

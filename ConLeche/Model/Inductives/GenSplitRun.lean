@@ -368,7 +368,7 @@ structure GenSplitRun (ops : ConLeche.CheckerOps ConLeche.CheckM) {env : Env} (m
   cls_lt : ∀ c, c < K → genClsOf rd c < g.cls.length
   htys : ∀ c, c < K → classGenRecTy g (genClsOf rd c) = some (tys c)
   mot : ∀ c, c < K → ∃ s, ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ (genClsOf rd c) = some s
-  infer : ∀ c, c < K → (tys c).hasFvar = false ∧ ConLeche.TyLane ops env g.pre.length (tys c)
+  infer : ∀ c, c < K → (tys c).hasFvar = false ∧ ConLeche.TyLane ops env g.nP g.pre.length (tys c)
   wd : ∀ c, c < K → WellDenotedTy m.M ψ σ₀ ρ₀ (tys c)
   hcl : OpsClaims ops env m.M ψ
   read : ∀ c, c < K → GenClsRead m ψ g rd C c
@@ -454,7 +454,7 @@ theorem genRun_ty_at
 theorem genRun_lane
     (R : ConLeche.GenRecRun ops (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nb pos
       block out) (hg : ClassGenScoped R.g) {c : Nat} (hc : c < out.length) :
-    ConLeche.TyLane ops envC R.g.pre.length (genRunTys out c) := by
+    ConLeche.TyLane ops envC R.g.nP R.g.pre.length (genRunTys out c) := by
   have h := R.lane c out[c] (List.getElem?_eq_getElem hc)
   rw [(R.prefix_eq hg hc).1] at h
   have e : genRunTys out c = out[c].1.type := by

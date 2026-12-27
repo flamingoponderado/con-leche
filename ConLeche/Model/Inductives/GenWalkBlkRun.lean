@@ -74,6 +74,40 @@ variable {ops : ConLeche.CheckerOps ConLeche.CheckM} [hWO : ConLeche.OpsW ops]
 @[expose] def genW (g : ClassGen) (x : ClassCtor) (i : Nat) : Expr :=
   ((targetPiDomsWith (genFvs g x) x.tyN).getD []).getD i default
 
+/-- **The leaf of an inductive hypothesis at a run** carries all the parameters and indices of
+its class: the generated rule opened it (`ClassGen.ihParts`). -/
+theorem genRun_ihLen {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
+    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (R : GenRecRun ops (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    {c : Nat} (hc : c < out.length) {j l : Nat} {r : Nat × Nat × Nat}
+    (hr : (genCtorAt R.g R.rd c j).recs[l]? = some r) {xs : List Expr} {leaf : Expr}
+    (hop : openPisAtFvars r.2.2 (genW R.g (genCtorAt R.g R.rd c j) r.1)
+      (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) = some (xs, leaf)) :
+    leaf.getAppArgs.length =
+      (R.g.cls.getD r.2.1 default).nPc + (R.g.cls.getD r.2.1 default).nIdx := by
+  obtain ⟨rc, cls, gty, rhss, -, hcls, -, -, -, -, -, -, hrules⟩ := R.out_at hc
+  have hgc : genClsOf R.rd c = cls := by
+    simp [genClsOf, List.getD_eq_getElem?_getD, hcls]
+  have hxe : genCtorAt R.g R.rd c j = (R.g.ctors.getD cls []).getD j default := by
+    rw [genCtorAt, hgc]
+  have hj : j < (R.g.ctors.getD cls []).length := by
+    refine Nat.lt_of_not_le fun hge => ?_
+    rw [hxe, List.getD_eq_getElem?_getD, List.getElem?_eq_none hge] at hr
+    exact nomatch hr
+  obtain ⟨-, hall⟩ := ConLeche.classRulesOk_run hrules
+  obtain ⟨gen, -, -, hgen, -⟩ := hall j _ (List.getElem?_eq_getElem hj)
+  rw [List.getD_eq_getElem?_getD (l := R.g.ctors.getD cls []), List.getElem?_eq_getElem hj,
+    Option.getD_some] at hxe
+  rw [← hxe] at hgen
+  obtain ⟨-, fvs, res, ws, ihs, -, -, hopD, hws, -, -, hihs⟩ := classGenRule_spec hgen
+  obtain ⟨xsI, idxI, -, -, -, hpart, -⟩ := hihs l r hr
+  obtain ⟨leaf', hop', -, hln⟩ := ConLeche.ClassGen.ihParts_inv hpart
+  have hgW : genW R.g (genCtorAt R.g R.rd c j) r.1 = ws.getD r.1 default := by
+    simp only [genW, genFvs, hopD, hws, Option.map_some, Option.getD_some]
+  rw [hgW, hop'] at hop
+  simp only [Option.some.injEq, Prod.mk.injEq] at hop
+  rw [← hop.2]; exact hln
+
 /-- **The model-free reading of the recursive fields** (see the module docstring). -/
 @[expose] def GenWalkSyn {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
@@ -219,7 +253,7 @@ theorem genWalkDomMemS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   have hop' : R.g.ihParts r.2.1 r.2.2 (genW R.g (genCtorAt R.g R.rd c j) r.1)
       (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) =
       some (xsO, leaf'.getAppArgs.drop (R.g.cls.getD r.2.1 default).nPc) := by
-    unfold ClassGen.ihParts; rw [hop]; rfl
+    exact ConLeche.ClassGen.ihParts_of hop (genRun_ihLen R hc hr hop)
   simp only [genW, genFvs] at hop'
   have hσ : ∀ v, v < (BlockData.ofRun m.M p₁ isorts).nP + (BlockData.ofRun m.M p₁ isorts).k + r.1 →
       ¬ ((BlockData.ofRun m.M p₁ isorts).nP ≤ v ∧
@@ -632,9 +666,8 @@ theorem genWalkSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : N
     exact List.contains_iff_mem.mpr (List.getElem_mem hlt)
   have hopW : ∃ xsO leaf', ConLeche.openPisAtFvars r.2.2 (ws.getD r.1 default)
       (R.g.pre.length + x.nF) = some (xsO, leaf') := by
-    unfold ConLeche.ClassGen.ihParts at hpart
-    obtain ⟨⟨xsO, leaf'⟩, h1, -⟩ := Option.bind_eq_some_iff.mp hpart
-    exact ⟨xsO, leaf', h1⟩
+    obtain ⟨leaf', h1, -⟩ := ConLeche.ClassGen.ihParts_inv hpart
+    exact ⟨xsI, leaf', h1⟩
   obtain ⟨xsO, leaf', hopW⟩ := hopW
   have hsF' : ∀ v, v < (rootCtx p env₁).hiAt 0 + r.1 → (s v).fvarsBelow (R.g.pre.length + x.nF) :=
     fun v hv => (hsF v hv).1

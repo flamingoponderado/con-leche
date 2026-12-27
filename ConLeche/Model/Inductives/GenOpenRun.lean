@@ -4,6 +4,7 @@ public import ConLeche.Verify.Inductives.OpsW
 public import ConLeche.Model.Inductives.GenWalkBlkRun
 import ConLeche.Model.Inductives.GenRulesRun
 import ConLeche.Model.Inductives.GenParamsLive
+import ConLeche.Model.Inductives.GenClassFam
 public import ConLeche.Model.Inductives.GenBlockFields
 public import ConLeche.Model.Inductives.GenWOutRun
 import ConLeche.Model.Inductives.BlockRecs
@@ -194,7 +195,11 @@ theorem genOpenS_of (hnodes : GenNodeListOpen ops V) : GenOpen ops V := by
           pres := hind
           declRnf := hdeclR
           rules := genRun_rules R mC hC hoffC hg L B.memCtors B.licIn hwf B.own O hmaj hdeclR
-            (genLpsSubS_ofRun m.M p₁ isorts) hpl hind }
+            (genLpsSubS_ofRun m.M p₁ isorts) hpl hind fun ψ xs hfit c hc hm => by
+              obtain ⟨-, -, -, -, -, -, -, h⟩ := genRun_classFamFit m hoff hcov hN hInd hAt hlps
+                hresM hnd hCtors hPos mC hoffC hcovC (BlockData.ofRun m.M p₁ isorts).toLfp R ψ
+                hfit hc hm
+              exact h }
       wOut := hwOut
       fields := hfields
       propFields := hprop }

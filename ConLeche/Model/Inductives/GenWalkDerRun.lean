@@ -16,6 +16,7 @@ import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Model.Inductives.ContCover
 import ConLeche.Model.Inductives.NodePlacedRun
 import ConLeche.Model.Inductives.GenOutLive
+import ConLeche.Model.Inductives.GenOpenRun
 import ConLeche.Model.Inductives.BlockInstall
 import ConLeche.Model.Inductives.GenWalkSynRun
 import ConLeche.Model.Inductives.BlockAccSyn
@@ -671,7 +672,7 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
   have hip : R.g.ihParts r.2.1 r.2.2 (genW R.g (genCtorAt R.g R.rd c j) r.1)
       (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) =
       some (xsO, leaf'.getAppArgs.drop (R.g.cls.getD r.2.1 default).nPc) := by
-    unfold ConLeche.ClassGen.ihParts; rw [hopW]; rfl
+    exact ConLeche.ClassGen.ihParts_of hopW (genRun_ihLen R hc hr hopW)
   simp only [genW, genFvs] at hip
   have hnPcC : (R.g.cls.getD r.2.1 default).nPc = (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc := by
     simp only [genCi]; rw [hcl']

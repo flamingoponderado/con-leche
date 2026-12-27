@@ -115,13 +115,9 @@ theorem shiftFrom_fvar_lt {p i : Nat} (h : i < p) (ty : Expr) :
 theorem ClassGen.ihParts_shiftFrom {g : ClassGen} {p t tele d : Nat} {w : Expr}
     {xs idx : List Expr} (hpd : p ≤ d) (h : g.ihParts t tele w d = some (xs, idx)) :
     g.ihParts t tele (shiftFrom p w) (d + 1) = some (xs.map (shiftFrom p), idx.map (shiftFrom p)) := by
-  unfold ClassGen.ihParts at h ⊢
-  obtain ⟨⟨xs', leaf⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
-  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  rw [openPisAtFvars_shiftFrom tele hpd hop]
-  show some _ = _
-  rw [getAppArgs_shiftFrom, List.map_drop]
+  obtain ⟨leaf, hop, rfl, hln⟩ := ClassGen.ihParts_inv h
+  rw [ClassGen.ihParts_of (openPisAtFvars_shiftFrom tele hpd hop)
+    (by rw [getAppArgs_shiftFrom, List.length_map]; exact hln), getAppArgs_shiftFrom, List.map_drop]
 
 /-- The generated binder of a shifted variable is the shifted binder. -/
 theorem ClassGen.binder_shiftFrom (g : ClassGen) {p : Nat} (x : Expr) (hx : ∀ i ty, x = .fvar i ty →
@@ -205,10 +201,7 @@ theorem ClassGen.minorTy_shiftFrom {g : ClassGen} {c : Nat} {x : ClassCtor} {p d
     refine Option.bind_eq_some_iff.mpr ⟨(xs.map (shiftFrom p), idx.map (shiftFrom p)), hip', ?_⟩
     have hop2 : ∃ leaf, openPisAtFvars tele (ws.getD i default) (d + x.nF + l)
         = some (xs, leaf) := by
-      unfold ClassGen.ihParts at hip
-      obtain ⟨⟨xs', leaf⟩, hop2, hip⟩ := Option.bind_eq_some_iff.mp hip
-      simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at hip
-      obtain ⟨rfl, -⟩ := hip
+      obtain ⟨leaf, hop2, -⟩ := ClassGen.ihParts_inv hip
       exact ⟨leaf, hop2⟩
     obtain ⟨leaf, hop2⟩ := hop2
     have hxsF := ConLeche.openPisAtFvars_index _ _ _ hop2
@@ -295,10 +288,7 @@ theorem ClassGen.ihTy_depth {g : ClassGen} {t tele : Nat} {w f : Expr} {e₀ : N
     refine Option.bind_eq_some_iff.mpr ⟨(xs.map (shiftFrom (e₀ + k)),
       idx.map (shiftFrom (e₀ + k))), hip', ?_⟩
     have hop2 : ∃ leaf, openPisAtFvars tele w (e₀ + k) = some (xs, leaf) := by
-      unfold ClassGen.ihParts at hip
-      obtain ⟨⟨xs', leaf⟩, hop2, hip⟩ := Option.bind_eq_some_iff.mp hip
-      simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at hip
-      obtain ⟨rfl, -⟩ := hip
+      obtain ⟨leaf, hop2, -⟩ := ClassGen.ihParts_inv hip
       exact ⟨leaf, hop2⟩
     obtain ⟨leaf, hop2⟩ := hop2
     have hxsF := ConLeche.openPisAtFvars_index _ _ _ hop2

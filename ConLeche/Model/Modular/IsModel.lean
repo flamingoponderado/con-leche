@@ -1,6 +1,7 @@
 module
 
 import ConLeche.Model.Inductives.GenOutLive
+import ConLeche.Model.Inductives.GenOpenRun
 import ConLeche.Model.IndTier
 public import ConLeche.Model.Modular.Main
 public import ConLeche.Model.IsModelBridge

@@ -271,7 +271,7 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   have hip : R.g.ihParts r.2.1 r.2.2 (genW R.g (genCtorAt R.g R.rd c j) r.1)
       (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) =
       some (xsO, leaf'.getAppArgs.drop (R.g.cls.getD r.2.1 default).nPc) := by
-    unfold ConLeche.ClassGen.ihParts; rw [hop]; rfl
+    exact ConLeche.ClassGen.ihParts_of hop (genRun_ihLen R hc hr hop)
   simp only [genW, genFvs] at hip
   have hnPcC : (R.g.cls.getD r.2.1 default).nPc = nPcW := by
     rw [hlnP]; simp only [genCi]; rw [hcls']

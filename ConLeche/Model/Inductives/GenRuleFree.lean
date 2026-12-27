@@ -466,12 +466,8 @@ theorem ihParts_erase {g : ClassGen} {t tele : Nat} {w w' : Expr} {d d' : Nat}
     (h : g.ihParts t tele w d = some (xs, idx)) (h' : g.ihParts t tele w' d' = some (xs', idx')) :
     xs.map (fun x => eraseFVars x.fvarTypeD) = xs'.map (fun x => eraseFVars x.fvarTypeD) ∧
       idx.map eraseFVars = idx'.map eraseFVars := by
-  unfold ClassGen.ihParts at h h'
-  obtain ⟨⟨ys, leaf⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨⟨ys', leaf'⟩, hop', h'⟩ := Option.bind_eq_some_iff.mp h'
-  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h h'
-  obtain ⟨rfl, rfl⟩ := h
-  obtain ⟨rfl, rfl⟩ := h'
+  obtain ⟨leaf, hop, rfl, -⟩ := ConLeche.ClassGen.ihParts_inv h
+  obtain ⟨leaf', hop', rfl, -⟩ := ConLeche.ClassGen.ihParts_inv h'
   obtain ⟨hl, hx⟩ := openPis_erase tele hw hop hop'
   refine ⟨hx, ?_⟩
   rw [List.map_drop, List.map_drop, ← eraseFVars_getAppArgs, ← eraseFVars_getAppArgs, hl]

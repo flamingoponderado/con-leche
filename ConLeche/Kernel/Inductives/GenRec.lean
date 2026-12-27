@@ -130,11 +130,13 @@ def ClassGen.motiveTy (g : ClassGen) (c d : Nat) : Option Expr := do
 
 /-- The inductive hypothesis of a recursive field whose WALKED type is `w`
 (`∀ a⃗, J E⃗ e⃗`, landing at class `t`), opened at `d`: its telescope and its
-index arguments. -/
+index arguments.  The leaf must carry all the class's parameters and indices. -/
 def ClassGen.ihParts (g : ClassGen) (t : Nat) (tele : Nat) (w : Expr) (d : Nat) :
     Option (List Expr × List Expr) := do
   let (xs, leaf) ← openPisAtFvars tele w d
-  pure (xs, leaf.getAppArgs.drop (g.cls.getD t default).nPc)
+  if leaf.getAppArgs.length == (g.cls.getD t default).nPc + (g.cls.getD t default).nIdx then
+    pure (xs, leaf.getAppArgs.drop (g.cls.getD t default).nPc)
+  else none
 
 /-- Constructor `x`'s minor premise type at depth `d`, of class `c`: its
 declared fields, then per recursive field `f` (walked type `w`) the

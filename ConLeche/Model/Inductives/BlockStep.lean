@@ -373,7 +373,7 @@ from the types' inference (`blockLanes_pure`). -/
     ConLeche.EnvWF (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) →
     ∀ (c : Nat) (t : ConstantVal × TargetMajor × List Expr), out[c]? = some t →
       ConLeche.TyLane ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)
-        (p₁.rulePrefixAt c) t.1.type
+        p₁.nP (p₁.rulePrefixAt c) t.1.type
 
 omit [SetTheory V] in
 /-- The rows at con-leche's own operations: every generated recursor's type was inferred. -/

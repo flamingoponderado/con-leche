@@ -216,7 +216,7 @@ theorem blockGenRecRun (hS : ConLeche.Verify.StoredFacts env₁)
       ctx.params st.ctorNfs.toList rd Ms block = .ok out)
     (hlane : ∀ (c : Nat) (t : ConstantVal × TargetMajor × List Expr), out[c]? = some t →
       ConLeche.TyLane ops (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)
-        (p₁.rulePrefixAt c) t.1.type) :
+        p₁.nP (p₁.rulePrefixAt c) t.1.type) :
     Nonempty (GenRecRun ops (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁
       (ConLeche.blockNestedBit p₁ kinds) pos block out) :=
