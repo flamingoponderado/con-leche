@@ -170,23 +170,6 @@ theorem targetMajorOfS_spec (henv : EnvWF env) {p : BlockShape} {pfvs fvs : List
   sym only [conleche_grind, targetMajorOf.eq_1, unwrapOr] =>
     vcgen [targetMajorOf, unwrapOr, targetOutsideInstS_spec henv hs] <;> finish
 
-/-- The pin typing at the cached driver. -/
-theorem targetPinTysS_spec (henv : EnvWF env) {d : Nat} :
-    ∀ {xs : List Expr}, AllWS d xs → ∀ {s₀ : CState}, CSOK .verified false env s₀ →
-      ⦃fun s => s = s₀⦄ targetPinTys (sharedOpsC .verified (mkFEnv env)) env d xs
-      ⦃fun v s' => CSOK .verified false env s' ∧ targetPinTys (pureOps .verified) env d xs = .ok v; ⊤⦄ :=
-          by
-  intro xs
-  induction xs with
-  | nil =>
-    intro _ _ _
-    sym only [conleche_grind, targetPinTys.eq_1] => vcgen [targetPinTys] <;> finish
-  | cons _ xs ih =>
-    intro _ _ _
-    sym only [conleche_grind, targetPinTys.eq_2] =>
-      vcgen [targetPinTys, inferS_spec henv, ih] <;>
-        finish
-
 /-- `targetMajorPins` at the cached driver: nothing at a member, the
 pins and the instantiation typed at an outside major. -/
 theorem targetMajorPinsS_spec (henv : EnvWF env) {rP : Nat}
@@ -201,7 +184,7 @@ theorem targetMajorPinsS_spec (henv : EnvWF env) {rP : Nat}
     exact (henv.consts _ (Env.find?_mem hf)).1
   simp only [targetMajorPins, mkFEnv_env]
   sym only [conleche_grind, Option.isNone_iff_eq_none] =>
-    vcgen [targetPinTysS_spec henv, familyKeyCheckS_spec henv hfind] <;> finish
+    vcgen [familyKeyCheckS_spec henv hfind] <;> finish
 
 theorem targetRecPinsS_spec {p : BlockShape} {block : List ConstantInfo} {s₀ : CState}
     (hs : CSOK mode false env s₀) :

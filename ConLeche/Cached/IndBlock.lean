@@ -325,17 +325,9 @@ def targetMajorOfC (fe : FEnv) (p : BlockShape) (pfvs fvs : List Expr) (mty : Ex
   | _ => throw (.invalid "target rec: the recursor's major premise is not an inductive's \
       application")
 
-/-- The cached `targetPinTys`. -/
-def targetPinTysC (fe : FEnv) (d : Nat) : List Expr → CheckCM Unit
-  | [] => pure ()
-  | x :: xs => do
-    let _ ← inferI mode fe false checkFuel false d x
-    targetPinTysC fe d xs
-
 /-- The cached `targetMajorPins`. -/
 def targetMajorPinsC (fe : FEnv) (rP : Nat) (M : TargetMajor) : CheckCM Unit :=
   if M.member.isNone then do
-    targetPinTysC mode fe rP M.ds
     familyKeyCheckC mode fe fe.find? rP M.ind M.lvls M.ds
   else pure ()
 

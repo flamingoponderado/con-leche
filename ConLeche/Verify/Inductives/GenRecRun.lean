@@ -122,9 +122,7 @@ theorem targetMajorPins_key {fe : FEnv} {ops : CheckerOps CheckM} {rP : Nat} {M 
     familyKeyCheck ops fe.env fe.find? rP M.ind M.lvls M.ds = .ok () := by
   unfold targetMajorPins at h
   rw [hM] at h
-  simp only [Option.isNone_none, ↓reduceIte] at h
-  obtain ⟨u, -, h⟩ := exceptBind_ok h
-  exact h
+  simpa only [Option.isNone_none, ↓reduceIte] using h
 
 /-- **The class check moves between environments** that agree on every
 stored inductive of the first: its lookup and its constructor reading

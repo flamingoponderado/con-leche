@@ -291,39 +291,21 @@ def targetMajorOf (ops : CheckerOps m) (fe : FEnv) (p : BlockShape) (pfvs fvs : 
   | _ => throw (.invalid "target rec: the recursor's major premise is not an inductive's \
       application")
 
-/-- **An outside major's parameters, typed at the rule prefix**:
-each `D_i` of the major
-`I.{us} D⃗ ı⃗`, at the depth of the rule prefix `rP` (the `D⃗` mention only
-the parameter binders).  The recursor type's own check types them only
-under the index binders, which may be uninhabited; the rule law of an
-auxiliary recursor's `.nested` rules (`RecRuleLaw`, `EnvWF`'s pins) reads
-the pins graded at the prefix itself.  It refuses nothing the recursor
-type's check (`checkConstantValF`) accepted: the `D⃗` are closed over
-binders below `rP`, so their typing does not depend on the index
-binders.  Official types the same terms as the auxiliary constructors'
-parameters (`check_constructors`, `tc().check`, `inductive.cpp`
-v4.33.0 :426, after `elim_nested_inductive` instantiates the container's
-constructors at them). -/
-def targetPinTys (ops : CheckerOps m) (env : Env) (d : Nat) : List Expr → m Unit
-  | [] => pure ()
-  | x :: xs => do
-    let _ ← ops.inferType env d x
-    targetPinTys ops env d xs
-
-/-- The check at a resolved major: an outside major's parameters typed
-at the rule prefix (`targetPinTys`), and — for the model's rows
-`hdec`/`hrule` — the instantiation `I.{us} D⃗` itself
-typed there, so the `D⃗` SATISFY the container's parameter telescope at
-the instantiation (the application's typing checks each `D_i` against
-the telescope's domain instantiated at the earlier ones).  Official checks
-exactly this term: `tc.check(nested, …)` on every replaced nested
+/-- The check at a resolved major: at an outside major — for the model's rows
+`hdec`/`hrule` — the instantiation `I.{us} D⃗` is typed at the depth of the rule
+prefix `rP` (the `D⃗` mention only the parameter binders), so the `D⃗` SATISFY the
+container's parameter telescope at the instantiation (the spine check types each
+`D_i` against the telescope's domain instantiated at the earlier ones).  The
+recursor type's own check types them only under the index binders, which may be
+uninhabited; the rule law of an auxiliary recursor's `.nested` rules
+(`RecRuleLaw`, `EnvWF`'s pins) reads the pins graded at the prefix itself.
+Official checks exactly this term: `tc.check(nested, …)` on every replaced nested
 application `I Ds` in the parameters' context (`inductive.cpp` v4.33.0
 :1223–1231, "the parametric arguments `Ds` do not appear in the auxiliary
-declaration, so they would otherwise escape type checking"); the `D⃗`
-mention only the parameter binders, below `rP`.  Nothing at a member. -/
+declaration, so they would otherwise escape type checking").  Nothing at a
+member. -/
 def targetMajorPins (ops : CheckerOps m) (fe : FEnv) (rP : Nat) (M : TargetMajor) : m Unit :=
   if M.member.isNone then do
-    targetPinTys ops fe.env rP M.ds
     familyKeyCheck ops fe.env fe.find? rP M.ind M.lvls M.ds
   else pure ()
 

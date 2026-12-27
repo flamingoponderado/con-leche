@@ -714,20 +714,11 @@ theorem targetMajorNfs_env (h : EnvFree ops) (env : Env) (p : BlockShape)
     unfold targetMajorNfs
     simp only [targetClassMatch_env h env, ih]
 
-omit [MonadExceptOf CheckError m] in
-theorem targetPinTys_env (h : EnvFree ops) (env : Env) (d : Nat) :
-    ∀ xs, targetPinTys ops env d xs = targetPinTys ops Env.empty d xs
-  | [] => rfl
-  | x :: xs => by
-    have ih := targetPinTys_env h env d xs
-    unfold targetPinTys
-    simp only [h.inferType env, ih]
-
 theorem targetMajorPins_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
     (rP : Nat) (M : TargetMajor) :
     targetMajorPins ops fe₁ rP M = targetMajorPins ops fe₂ rP M := by
   unfold targetMajorPins
-  simp only [targetPinTys_env h fe₁.env, targetPinTys_env h fe₂.env, hfe,
+  simp only [hfe,
     familyKeyCheck_env h fe₁.env, familyKeyCheck_env h fe₂.env]
 
 omit [MonadExceptOf CheckError m] in

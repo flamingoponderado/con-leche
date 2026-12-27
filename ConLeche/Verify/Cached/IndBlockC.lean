@@ -202,16 +202,9 @@ theorem targetMajorOfC_eq (fe : FEnv) (p : BlockShape) (pfvs fvs : List Expr) (m
     targetOutsideInstC_eq]
   rfl
 
-theorem targetPinTysC_eq (fe : FEnv) (d : Nat) :
-    ∀ xs, targetPinTysC mode fe d xs = targetPinTys (sharedOpsC mode fe) fe.env d xs
-  | [] => rfl
-  | x :: xs => by
-    simp only [targetPinTysC, targetPinTys, targetPinTysC_eq fe d xs]
-    rfl
-
 theorem targetMajorPinsC_eq (fe : FEnv) (rP : Nat) (M : TargetMajor) :
     targetMajorPinsC mode fe rP M = targetMajorPins (sharedOpsC mode fe) fe rP M := by
-  simp only [targetMajorPinsC, targetMajorPins, targetPinTysC_eq, familyKeyCheckC_eq]
+  simp only [targetMajorPinsC, targetMajorPins, familyKeyCheckC_eq]
 
 theorem classMajorsC_eq (fe : FEnv) (p : BlockShape) (pfvs : List Expr) :
     ∀ keys, classMajorsC mode fe p pfvs keys = classMajors (sharedOpsC mode fe) fe p pfvs keys
