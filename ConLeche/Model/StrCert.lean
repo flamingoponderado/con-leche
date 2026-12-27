@@ -43,8 +43,9 @@ variable {env : Env}
 @[expose] def StrCertSem (M : Name → List Nat → V) (φ : Name → Nat) (env : Env)
     (st : Nat × List Expr × Expr) (proof : Expr) : Prop :=
   ConLeche.strCertGuard env st.2.1 st.2.2 proof = true ∧
-  ∃ tp, Rules.InferSemFull M φ 4 (ConLeche.strCertApplied proof st.1 st.2.1) tp ∧
-    Rules.DefEqSem M φ 4 tp st.2.2
+  ∀ σ : Nat → V, Frame 4 (ConLeche.strCertApplied proof st.1 st.2.1) → FvarsOk M φ σ (ConLeche.strCertApplied proof st.1 st.2.1) →
+    Frame 4 (st.2.2) → FvarsOk M φ σ (st.2.2) → WellDenotedTy M φ σ ρ₀ (st.2.2) →
+    ∃ w : V, w ∈ˢ eval M φ σ ρ₀ (st.2.2)
 
 /-- A checked certificate's facts are its rows. -/
 theorem StrCertSem.of_facts {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
@@ -52,7 +53,10 @@ theorem StrCertSem.of_facts {M : Name → List Nat → V} {φ : Name → Nat} (h
     {st : Nat × List Expr × Expr} {proof : Expr}
     (h : ConLeche.StrCertFacts .verified env st proof) : StrCertSem M φ env st proof :=
   have ⟨hg, tp, h1, h2⟩ := h
-  ⟨hg, tp, hinf.sem hwf h1, hde.sem h2⟩
+  ⟨hg, fun σ hFA hσA hFE hσE hE => by
+    obtain ⟨hFT, hsub, hsem⟩ := hinf.sem hwf h1 hFA
+    obtain ⟨-, hT, hmem⟩ := hsem σ hσA
+    exact ⟨_, hde.sem h2 hFT hFE σ (hσA.of_subset hsub) hσE hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt ▸ hmem⟩⟩
 
 /-- **The rows of the UTF-8 certificates** (`StrCertRun` on values): their environment, and some
 proofs whose rows hold. -/
@@ -85,11 +89,7 @@ theorem strCertValue {M : Name → List Nat → V} {φ : Name → Nat}
     (hFE : Frame 4 st.2.2) (hσE : FvarsOk M φ σ st.2.2)
     (hE : WellDenotedTy M φ σ ρ₀ st.2.2) :
     ∃ w : V, w ∈ˢ eval M φ σ ρ₀ st.2.2 := by
-  obtain ⟨-, tp, hinfr, hder⟩ := hfacts
-  obtain ⟨hFT, hsub, hsem⟩ := hinfr hFA
-  obtain ⟨-, hT, hmem⟩ := hsem σ hσA
-  have heq := hder hFT hFE σ (hσA.of_subset hsub) hσE hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt
-  exact ⟨_, heq ▸ hmem⟩
+  exact hfacts.2 σ hFA hσA hFE hσE hE
 
 /-! ## The statements' grammar (model-free) -/
 

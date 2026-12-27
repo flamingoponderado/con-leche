@@ -183,8 +183,9 @@ theorem teleApplied_frame {tys : List Expr} (hY : SynTele tys) {proof : Expr}
 @[expose] def TeleCertSem (M : Name → List Nat → V) (φ : Name → Nat) (env : Env)
     (st : List Expr × Expr) (proof : Expr) : Prop :=
   ConLeche.teleCertGuard env st.1 st.2 proof = true ∧
-  ∃ tp, Rules.InferSemFull M φ st.1.length (ConLeche.teleApplied proof 0 st.1) tp ∧
-    Rules.DefEqSem M φ st.1.length tp st.2
+  ∀ σ : Nat → V, Frame st.1.length (ConLeche.teleApplied proof 0 st.1) → FvarsOk M φ σ (ConLeche.teleApplied proof 0 st.1) →
+    Frame st.1.length (st.2) → FvarsOk M φ σ (st.2) → WellDenotedTy M φ σ ρ₀ (st.2) →
+    ∃ w : V, w ∈ˢ eval M φ σ ρ₀ (st.2)
 
 /-- A checked certificate's facts are its rows. -/
 theorem TeleCertSem.of_facts {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
@@ -192,7 +193,10 @@ theorem TeleCertSem.of_facts {M : Name → List Nat → V} {φ : Name → Nat} (
     {st : List Expr × Expr} {proof : Expr}
     (h : ConLeche.TeleCertFacts .verified env st proof) : TeleCertSem M φ env st proof :=
   have ⟨hg, tp, h1, h2⟩ := h
-  ⟨hg, tp, hinf.sem hwf h1, hde.sem h2⟩
+  ⟨hg, fun σ hFA hσA hFE hσE hE => by
+    obtain ⟨hFT, hsub, hsem⟩ := hinf.sem hwf h1 hFA
+    obtain ⟨-, hT, hmem⟩ := hsem σ hσA
+    exact ⟨_, hde.sem h2 hFT hFE σ (hσA.of_subset hsub) hσE hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt ▸ hmem⟩⟩
 
 theorem teleCertRuns_mono {P Q : (List Expr × Expr) → Expr → Prop}
     (h : ∀ st p, P st p → Q st p) {sts : List (List Expr × Expr)} {ps : List Expr}
@@ -211,17 +215,11 @@ theorem teleCertValue {M : Name → List Nat → V} {φ : Name → Nat}
     (hcw : Expr.WScoped tys.length concl) (hcb : concl.looseBVarsBounded 0 = true)
     (hcl : LeavesIn tys concl) (hE : WellDenotedTy M φ σ ρ₀ concl) :
     ∃ w : V, w ∈ˢ eval M φ σ ρ₀ concl := by
-  obtain ⟨hg, tp, hinfr, hder⟩ := hfacts
+  obtain ⟨hg, hval⟩ := hfacts
   simp only [ConLeche.teleCertGuard, Bool.and_eq_true, Bool.not_eq_true'] at hg
   obtain ⟨⟨⟨⟨⟨hpb, hpf⟩, -⟩, -⟩, -⟩, -⟩ := hg
   obtain ⟨hFA, hlA⟩ := teleApplied_frame hY hpf hpb
-  have hσA := hlA.fvarsOk hS
-  obtain ⟨hFT, hsub, hsem⟩ := hinfr hFA
-  obtain ⟨-, hT, hmem⟩ := hsem σ hσA
-  have heq := hder hFT ⟨hcw, hcb, hcl.bounded hY⟩ σ (hσA.of_subset hsub) (hcl.fvarsOk hS)
-    hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt
-  exact ⟨_, heq ▸ hmem⟩
-
+  exact hval σ hFA (hlA.fvarsOk hS) ⟨hcw, hcb, hcl.bounded hY⟩ (hcl.fvarsOk hS) hE
 
 /-! ## A character's code point -/
 

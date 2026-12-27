@@ -393,9 +393,11 @@ proof, and that type's equality with the statement. -/
 @[expose] def CertSem (M : Name → List Nat → V) (φ : Name → Nat) (env : Env) (c : Name)
     (annVal : Expr) (st : List Expr × Expr) (proof : Expr) : Prop :=
   ConLeche.divModCertGuard env c annVal st.1 st.2 proof = true ∧
-  ∃ tp, Rules.InferSemFull M φ 4 (ConLeche.divModCertApplied (Expr.substConstAll c annVal proof)
-      (st.1.map (Expr.substConst0 c annVal))) tp ∧
-    Rules.DefEqSem M φ 4 tp (Expr.substConst0 c annVal st.2)
+  ∀ σ : Nat → V, Frame 4 (ConLeche.divModCertApplied (Expr.substConstAll c annVal proof)
+      (st.1.map (Expr.substConst0 c annVal))) → FvarsOk M φ σ (ConLeche.divModCertApplied (Expr.substConstAll c annVal proof)
+      (st.1.map (Expr.substConst0 c annVal))) →
+    Frame 4 (Expr.substConst0 c annVal st.2) → FvarsOk M φ σ (Expr.substConst0 c annVal st.2) → WellDenotedTy M φ σ ρ₀ (Expr.substConst0 c annVal st.2) →
+    ∃ w : V, w ∈ˢ eval M φ σ ρ₀ (Expr.substConst0 c annVal st.2)
 
 /-- A checked certificate's facts are its rows. -/
 theorem CertSem.of_facts {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
@@ -404,7 +406,10 @@ theorem CertSem.of_facts {M : Name → List Nat → V} {φ : Name → Nat} (hwf 
     (h : ConLeche.CertRunFacts .verified env c annVal st proof) :
     CertSem M φ env c annVal st proof :=
   have ⟨hg, tp, h1, h2⟩ := h
-  ⟨hg, tp, hinf.sem hwf h1, hde.sem h2⟩
+  ⟨hg, fun σ hFA hσA hFE hσE hE => by
+    obtain ⟨hFT, hsub, hsem⟩ := hinf.sem hwf h1 hFA
+    obtain ⟨-, hT, hmem⟩ := hsem σ hσA
+    exact ⟨_, hde.sem h2 hFT hFE σ (hσA.of_subset hsub) hσE hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt ▸ hmem⟩⟩
 
 theorem certRuns_mono {P Q : (List Expr × Expr) → Expr → Prop}
     (h : ∀ st p, P st p → Q st p) {sts : List (List Expr × Expr)} {ps : List Expr}
@@ -427,11 +432,7 @@ theorem certValue {M : Name → List Nat → V} {φ : Name → Nat}
     (hσE : FvarsOk M φ σ (Expr.substConst0 c annVal st.2))
     (hE : WellDenotedTy M φ σ ρ₀ (Expr.substConst0 c annVal st.2)) :
     ∃ w : V, w ∈ˢ eval M φ σ ρ₀ (Expr.substConst0 c annVal st.2) := by
-  obtain ⟨-, tp, hinfr, hder⟩ := hfacts
-  obtain ⟨hFT, hsub, hsem⟩ := hinfr hFA
-  obtain ⟨-, hT, hmem⟩ := hsem σ hσA
-  have heq := hder hFT hFE σ (hσA.of_subset hsub) hσE hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt
-  exact ⟨_, heq ▸ hmem⟩
+  exact hfacts.2 σ hFA hσA hFE hσE hE
 
 /-! ## The statement's equation, at a placed valuation -/
 
