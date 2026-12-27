@@ -207,13 +207,18 @@ theorem nestContC_eq (ctx : NestCtx)
       nestCont ctx (sharedOpsC mode fe) fe.env rec prog kb n us args st := by
   simp only [nestContC, nestCont, Expr.nestOccC_spec, nestInstTypeC_eq, nestContKeyC_eq]
 
+theorem nestWhnfC_eq (ctx : NestCtx) (hi dep : Nat) (e : Expr) :
+    nestWhnfC mode fe ctx hi dep e = nestWhnf (sharedOpsC mode fe) fe.env ctx hi dep e := by
+  simp only [nestWhnfC, nestWhnf, Expr.nestOccC_spec]
+  rfl
+
 /-- **The cached positivity function is `nestPos` at the shared operations.** -/
 theorem nestPosC_eq (ctx : NestCtx) :
     ∀ fuel, nestPosC mode fe ctx fuel = nestPos (sharedOpsC mode fe) fe.env ctx fuel
   | 0 => rfl
   | fuel + 1 => by
     funext prog dep kb e st
-    simp only [nestPosC, nestPos, Expr.nestOccC_spec, Expr.instantiate1C_spec,
+    simp only [nestPosC, nestPos, nestWhnfC_eq, Expr.nestOccC_spec, Expr.instantiate1C_spec,
       Expr.abstract1C_spec, Expr.getAppArgsC_spec, nestContC_eq, nestPosC_eq ctx fuel]
     rfl
 

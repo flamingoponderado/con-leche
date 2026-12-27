@@ -109,8 +109,7 @@ def checkSpineAt (ops : CheckerOps m) (env : Env) (d : Nat) : Expr → List Expr
   | t, a :: as =>
     match t with
     | .forallE ty body => do
-      let ta ← ops.inferType env d a
-      unless ← ops.isDefEq env d ta ty do
+      unless ← ops.hasType env d a ty do
         throw (.invalid "application type mismatch at a family's parameters")
       checkSpineAt ops env d (body.instantiate1 a) as
     | _ => throw (.invalid "function expected at a family's parameters")
@@ -912,6 +911,11 @@ def nestCont (ctx : NestCtx) (ops : CheckerOps m) (env : Env)
       fully applied)")
   nestContKey ctx ops env rec prog kb n us (args.take q.1) q.1 ni.2 st
 
+/-- **The head normal form the walk classifies**: the term's, unless it mentions no member and no
+hole; then no reduct does, and the term is its own answer. -/
+def nestWhnf (ops : CheckerOps m) (env : Env) (ctx : NestCtx) (hi dep : Nat) (e : Expr) : m Expr :=
+  if e.nestOcc ctx.names ctx.nP hi then ops.whnf env dep e else pure e
+
 /-- **The positivity function** (see the section header): the domain
 `e` at depth `dep`, `kb` `Π` binders into the field, `prog` the
 instantiations in progress (innermost first; frame `i` from the
@@ -928,7 +932,7 @@ def nestPos (ops : CheckerOps m) (env : Env) (ctx : NestCtx) :
   | 0, _, _, _, _, _ => throw (.notImplemented "nested positivity: fuel")
   | fuel + 1, prog, dep, kb, e, st => do
     let hi := ctx.hiAt prog.length
-    let w ← ops.whnf env dep e
+    let w ← nestWhnf ops env ctx hi dep e
     -- `const`: the reduct mentions no member and no hole; the normal
     -- form is the input when it mentions none either, else the reduct
     if !w.nestOcc ctx.names ctx.nP hi then

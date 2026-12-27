@@ -71,7 +71,7 @@ private theorem posD_progReadS_aux {M : Name → List Nat → V} {φ : Name → 
     intro prog dep kb e k nf hJ hk hhi hfr P hP
     injection hJ with h1 h2 h3 h4 h5 h6
     subst h1 h2 h3 h4 h5 h6
-    obtain ⟨hfw, -, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, -, hPw, heq⟩ := nwhnf_stepS hred hw hfr hP
     obtain ⟨hPb, -⟩ := FrameDom.open hfw hPw
     obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfw
     obtain ⟨hnbB, hnbW, bs, w, ty, i, hh, rfl, hfn, hlo, hlt, hhk, hlen, hFs, hFw, hok, hfree,
@@ -111,7 +111,7 @@ private theorem posD_progReadS_aux {M : Name → List Nat → V} {φ : Name → 
     intro prog dep kb e k nf hJ _ hhi hfr P hP
     injection hJ with h1 h2 h3 h4 h5 h6
     subst h1 h2 h3 h4 h6
-    obtain ⟨hfw, -, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, -, hPw, heq⟩ := nwhnf_stepS hred hw hfr hP
     refine ⟨hfw.2.1, hfw.1, [], w₀, ty₀, i₀, h₀, rfl, hfn, hlo, hhi', hk, har, ?_, ?_, trivial,
       hfree, ?_, ?_⟩
     · intro m hm; exact absurd hm (Nat.not_lt_zero _)

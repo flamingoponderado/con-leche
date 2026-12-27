@@ -133,8 +133,8 @@ theorem posD_fieldSynD
   | @const prog dep kb e w hw hocc =>
     intro _ hb hw'
     unfold FieldSynD
-    have hwB := hwb _ _ _ hw hb
-    have hwW := hws _ _ _ hw hw'
+    have hwB := nestWhnf_keep hwb hw hb
+    have hwW := nestWhnf_keep hws hw hw'
     refine ⟨by split <;> assumption, by split <;> assumption, fun _ => ?_,
       fun t hk => by rcases hk with hk | hk <;> exact (nomatch hk), fun hk => (nomatch hk),
       fun b hk => (nomatch hk)⟩
@@ -144,8 +144,8 @@ theorem posD_fieldSynD
   | @pi prog dep kb e a b k nb ts hw hocc ha hb ihb =>
     intro hhi hbB hbW
     unfold FieldSynD
-    have hwB := hwb _ _ _ hw hbB
-    have hwW := hws _ _ _ hw hbW
+    have hwB := nestWhnf_keep hwb hw hbB
+    have hwW := nestWhnf_keep hws hw hbW
     simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hwB
     simp only [Expr.WScoped] at hwW
     obtain ⟨hnbB, hnbW, hord, hrec, hprog, hnest⟩ := ihb (by omega)
@@ -168,8 +168,8 @@ theorem posD_fieldSynD
   | @hole prog dep kb e w i ty hw hocc hfn hlo hhi' hlen hfree =>
     intro _ hb hw'
     unfold FieldSynD
-    have hwB := hwb _ _ _ hw hb
-    refine ⟨hwB, hws _ _ _ hw hw', fun hk => ?_, fun t hk => ?_, fun hk => ?_, fun b hk => ?_⟩
+    have hwB := nestWhnf_keep hwb hw hb
+    refine ⟨hwB, nestWhnf_keep hws hw hw', fun hk => ?_, fun t hk => ?_, fun hk => ?_, fun b hk => ?_⟩
     · split at hk <;> exact nomatch hk
     · have ht : t = i - ctx.nP := by
         split at hk
@@ -187,8 +187,8 @@ theorem posD_fieldSynD
   | @frameHole prog dep kb e w i ty h hw hocc hfn hlo hhi' hk hfree har =>
     intro _ hb hw'
     unfold FieldSynD
-    have hwB := hwb _ _ _ hw hb
-    exact ⟨hwB, hws _ _ _ hw hw', fun hk => (nomatch hk),
+    have hwB := nestWhnf_keep hwb hw hb
+    exact ⟨hwB, nestWhnf_keep hws hw hw', fun hk => (nomatch hk),
       fun t hk => by rcases hk with hk | hk <;> exact (nomatch hk),
       fun _ => ⟨[], w, ty, i, h, rfl, hfn, hlo, hhi', hk, har, ⟨fun x hx => (nomatch hx), hwB⟩,
         hfree⟩, fun b hk => (nomatch hk)⟩
@@ -196,8 +196,8 @@ theorem posD_fieldSynD
       hdsw =>
     intro _ hb hw'
     unfold FieldSynD
-    have hwB := hwb _ _ _ hw hb
-    exact ⟨hwB, hws _ _ _ hw hw', fun hk => (nomatch hk),
+    have hwB := nestWhnf_keep hwb hw hb
+    exact ⟨hwB, nestWhnf_keep hws hw hw', fun hk => (nomatch hk),
       fun t hk => by rcases hk with hk | hk <;> exact (nomatch hk), fun hk => (nomatch hk),
       fun _ _ => ⟨[], w, n, us, nPc, L, nI, prog, grp, ts, rfl, hfn, hnm, hC, hlen, hdsw, hidx,
         ⟨fun x hx => (nomatch hx), hwB⟩, List.mem_cons_self⟩⟩
@@ -205,8 +205,8 @@ theorem posD_fieldSynD
       hdsw =>
     intro _ hb hw'
     unfold FieldSynD
-    have hwB := hwb _ _ _ hw hb
-    exact ⟨hwB, hws _ _ _ hw hw', fun hk => (nomatch hk),
+    have hwB := nestWhnf_keep hwb hw hb
+    exact ⟨hwB, nestWhnf_keep hws hw hw', fun hk => (nomatch hk),
       fun t hk => by rcases hk with hk | hk <;> exact (nomatch hk), fun hk => (nomatch hk),
       fun _ _ => ⟨[], w, n, us, nPc, L, nI, [], grp, ts, rfl, hfn, hnm, hC, hlen,
         fun x hx => (hdsw x hx).mono (by simp only [NestCtx.hiAt]; omega), hidx,

@@ -14,7 +14,7 @@ a closed telescope `closeTelescope bs dep w` of hole-free domains over the membe
 to hole-free indices, and the field's INPUT `e` reads, at every frame of a set `P` where `e` is
 a placed, graded type, as `piTele` of the opened domains of the hole's value applied to the
 indices' values, the leaf a graded type along every fit of the domains (`RecRead`,
-`posD_recRead`; the whnf steps by `whnf_stepS`, the binders by `FrameDom.open`).
+`posD_recRead`; the whnf steps by `nwhnf_stepS`, the binders by `FrameDom.open`).
 
 Along a telescope walk (`RecTele`, `tele_recTele`) every recursive field has this reading
 under the earlier input domains opened at their levels, and `recTele_at` reads field
@@ -85,7 +85,7 @@ private theorem posD_recReadS_aux {M : Name → List Nat → V} {φ : Name → N
     intro prog dep kb e k nf hJ t hk hhi hfr P hP
     injection hJ with h1 h2 h3 h4 h5 h6
     subst h1 h2 h3 h4 h5 h6
-    obtain ⟨hfw, -, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, -, hPw, heq⟩ := nwhnf_stepS hred hw hfr hP
     obtain ⟨hPb, -⟩ := FrameDom.open hfw hPw
     obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfw
     obtain ⟨hnbB, hnbW, bs, w, ty, rfl, hfn, hlt, hlen, hFs, hFw, hok, hfree, hbs, hval⟩ :=
@@ -132,7 +132,7 @@ private theorem posD_recReadS_aux {M : Name → List Nat → V} {φ : Name → N
         · rw [hk] at h5; injection h5
     subst ht
     have hi : ctx.nP + (i₀ - ctx.nP) = i₀ := by omega
-    obtain ⟨hfw, -, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, -, hPw, heq⟩ := nwhnf_stepS hred hw hfr hP
     refine ⟨hfw.2.1, hfw.1, [], w₀, ty₀, rfl, ?_, ?_, hlen, ?_, ?_, trivial, hfree, ?_, ?_⟩
     · rw [hi]; exact hfn
     · omega

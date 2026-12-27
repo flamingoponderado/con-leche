@@ -45,6 +45,20 @@ open ConLeche.Model.Rules (InferSemFull RedSem DefEqSem CertsFSem)
 
 universe w
 
+/-- **The row of a typing answer**: at a graded type, the subject is graded and a member. -/
+@[expose] def HasTySem {V : Type w} [SetTheory V] (M : Name → List Nat → V) (φ : Name → Nat)
+    (d : Nat) (a ty : Expr) : Prop :=
+  Frame d a → Frame d ty →
+  ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ ty → WellDenotedTy M φ σ ρ₀ ty →
+    WellDenoted M φ σ ρ₀ a ∧ eval M φ σ ρ₀ a ∈ˢ eval M φ σ ρ₀ ty
+
+/-- **The row of a typed equality**: both sides are graded, and equal. -/
+@[expose] def EqTySem {V : Type w} [SetTheory V] (M : Name → List Nat → V) (φ : Name → Nat)
+    (d : Nat) (a b : Expr) : Prop :=
+  Frame d a → Frame d b →
+  ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b →
+    WellDenoted M φ σ ρ₀ a ∧ WellDenoted M φ σ ρ₀ b ∧ eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
+
 /-- **The contract of a record** (see the module docstring), at whatever environment the
 operation was asked.
 
@@ -52,6 +66,8 @@ operation was asked.
   field and index sorts, the constructor and recursor types).
 * `defeq` — consumed at the declared-former comparison, official's parameter agreement, the
   recursor comparisons.
+* `hasType` — consumed at a container key's parameters.
+* `eqTyped` — consumed at a stored rule against the generated one.
 * `ensureSort` — consumed after every `infer` of a type.
 * `spineExt` — a container key is checked at the formers' environment and read at the model of
   the constructors': the check's row holds at the models of every extension.
@@ -68,6 +84,12 @@ class OpsSoundAt (V : Type w) [SetTheory V] (ops : CheckerOps CheckM) (env₀ : 
   ensureSort : ∀ {env : Env} {d : Nat} {t : Expr} {u : Level}, ops.ensureSort env d t = .ok u →
     ∀ m : EnvModel V env, AgreeOn env₀ M₀ m.M → OffBase env m.M →
       ∀ φ : Name → Nat, RedSem m.M φ d t (.sort u)
+  hasType : ∀ {env : Env} {d : Nat} {a ty : Expr}, ops.hasType env d a ty = .ok true →
+    ∀ m : EnvModel V env, AgreeOn env₀ M₀ m.M → OffBase env m.M →
+      ∀ φ : Name → Nat, HasTySem m.M φ d a ty
+  eqTyped : ∀ {env : Env} {d : Nat} {a b : Expr}, ops.eqTyped env d a b = .ok true →
+    ∀ m : EnvModel V env, AgreeOn env₀ M₀ m.M → OffBase env m.M →
+      ∀ φ : Name → Nat, EqTySem m.M φ d a b
   /-- an inferred subject has no loose bound variable -/
   inferBv : ∀ {env : Env} {d : Nat} {e t : Expr}, ops.inferType env d e = .ok t →
     e.looseBVarsBounded 0 = true
@@ -85,25 +107,78 @@ theorem OpsSoundAt.whnf {ops : CheckerOps CheckM} [ConLeche.OpsW ops] {env : Env
   have h := ConLeche.OpsW.pure h
   exact Rules.red_sound m (rulesInputsS_of m hoff φ) (ConLeche.Rules.whnf_bridge h)
 
+/-- An inference and a comparison of the types are a typing answer. -/
+theorem HasTySem.of_infer {M : Name → List Nat → V} {φ : Name → Nat} {d : Nat} {a ta ty : Expr}
+    (hi : InferSemFull M φ d a ta) (hd : DefEqSem M φ d ta ty) : HasTySem M φ d a ty := by
+  intro hfa hft σ hσa hσt hty
+  obtain ⟨hfta, hsub, hrow⟩ := hi hfa
+  obtain ⟨hwa, hwta, hm⟩ := hrow σ hσa
+  have heq := hd hfta hft σ (hσa.of_subset hsub) hσt hwta.1 hty.1 hwta.2.ne_pt hty.2.ne_pt
+  exact ⟨hwa, heq ▸ hm⟩
+
+/-- Two inferences, a comparison of the types and one of the terms are a typed equality: both
+are members of one type. -/
+theorem EqTySem.of_infer {M : Name → List Nat → V} {φ : Name → Nat} {d : Nat} {a b ta tb : Expr}
+    (ha : InferSemFull M φ d a ta) (hb : InferSemFull M φ d b tb) (ht : DefEqSem M φ d ta tb)
+    (hd : DefEqSem M φ d a b) : EqTySem M φ d a b := by
+  intro hfa hfb σ hσa hσb
+  obtain ⟨hfta, hsa, hra⟩ := ha hfa
+  obtain ⟨hftb, hsb, hrb⟩ := hb hfb
+  obtain ⟨hwa, hwta, hma⟩ := hra σ hσa
+  obtain ⟨hwb, hwtb, hmb⟩ := hrb σ hσb
+  have hT := ht hfta hftb σ (hσa.of_subset hsa) (hσb.of_subset hsb) hwta.1 hwtb.1
+    hwta.2.ne_pt hwtb.2.ne_pt
+  exact ⟨hwa, hwb, IsTy.eq_of_ne_pt hwtb.2 (hT ▸ hma) hmb fun h1 h2 =>
+    hd hfa hfb σ hσa hσb hwa hwb h1 h2⟩
+
+/-- The certified slot of a spine, from a typing answer (as `CertsF.cert_sound`). -/
+theorem certsF_cons_of_hasTy {M : Name → List Nat → V} {φ : Name → Nat} {d : Nat}
+    {ty body arg : Expr} {rest : List Expr} (ha : HasTySem M φ d arg ty)
+    (hrest : CertsFSem M φ d (body.instantiate1 arg) rest) :
+    CertsFSem M φ d (.forallE ty body) (arg :: rest) := by
+  intro hfT hargs σ hσT hσa hwT
+  have hfarg := hargs arg List.mem_cons_self
+  have hσarg := hσa arg List.mem_cons_self
+  obtain ⟨hfty, hwb, hbb, hLb, hsty, hsb⟩ := Rules.Frame.binder (Or.inr rfl) hfT
+  obtain ⟨hfbi, hsubbi⟩ := Rules.Frame.inst hwb hbb hLb hfarg
+  have hσbi : FvarsOk M φ σ (body.instantiate1 arg) := fun l hl =>
+    (hsubbi l hl).elim (fun h => hσT l (hsb l h)) (hσarg l)
+  rw [WD_forallE] at hwT
+  obtain ⟨hwty, hIty, hwbody, -⟩ := hwT
+  obtain ⟨hokA, hmemA⟩ := ha hfarg hfty σ hσarg (hσT.of_subset hsty) ⟨hwty, hIty⟩
+  obtain ⟨hgrest, hfit⟩ := hrest hfbi (fun x hx => hargs x (List.mem_cons_of_mem arg hx)) σ hσbi
+    (fun x hx => hσa x (List.mem_cons_of_mem arg hx))
+    ((WD_inst0 hfarg.2.1 body hokA).mpr (hwbody _ hmemA))
+  refine ⟨fun x hx => ?_, hmemA, hfit⟩
+  rcases List.mem_cons.mp hx with rfl | hx'
+  · exact hokA
+  · exact hgrest x hx'
+
 /-- **A checked spine, on values**: the arguments are graded and fit the telescope. -/
 theorem checkSpineAt_rows {ops : CheckerOps CheckM} {env : Env} {M : Name → List Nat → V}
     {φ : Name → Nat} {d : Nat}
-    (hI : ∀ {e t : Expr}, ops.inferType env d e = .ok t → InferSemFull M φ d e t)
-    (hD : ∀ {a b : Expr}, ops.isDefEq env d a b = .ok true → DefEqSem M φ d a b) :
+    (hI : ∀ {a ty : Expr}, ops.hasType env d a ty = .ok true → HasTySem M φ d a ty) :
     ∀ {ds : List Expr} {T : Expr}, ConLeche.checkSpineAt ops env d T ds = .ok () →
       CertsFSem M φ d T ds
   | [], _, _ => ConLeche.Model.Rules.CertsF.nil_sound
   | a :: as, T, h => by
     unfold ConLeche.checkSpineAt at h
     split at h
-    · obtain ⟨ta, hta, h⟩ := ConLeche.exceptBind_ok h
-      obtain ⟨b, hb, h⟩ := ConLeche.exceptBind_ok h
+    · obtain ⟨b, hb, h⟩ := ConLeche.exceptBind_ok h
       cases b with
       | false => simp [throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at h
       | true =>
         simp only [↓reduceIte] at h
-        exact ConLeche.Model.Rules.CertsF.cert_sound (hI hta) (hD hb) (checkSpineAt_rows hI hD h)
+        exact certsF_cons_of_hasTy (hI hb) (checkSpineAt_rows hI h)
     · simp [throw, throwThe, MonadExceptOf.throw] at h
+
+/-- The pure typing answer's row. -/
+theorem pureOps_hasTy {env : Env} {d : Nat} {a ty : Expr}
+    (h : (pureOps .verified).hasType env d a ty = .ok true) (m : EnvModel V env)
+    (hoff : OffBase env m.M) (φ : Name → Nat) : HasTySem m.M φ d a ty := by
+  obtain ⟨ta, hta, hd⟩ := ConLeche.pureOps_hasType_inv h
+  exact .of_infer (Rules.infer_sound m (rulesInputsS_of m hoff φ) (ConLeche.Rules.inferTypeCore_bridge hta))
+    (Rules.defeq_sound m (rulesInputsS_of m hoff φ) (ConLeche.Rules.isDefEqCore_bridge hd))
 
 /-- **con-leche's own operations satisfy the contract**, at every environment and every model:
 the run bridged to a derivation of the rules relation, and the relation's soundness. -/
@@ -116,11 +191,17 @@ instance pureOps_soundAt {env₀ : Env} {M₀ : Name → List Nat → V} :
   ensureSort h m _ hoff φ :=
     Rules.red_sound m (rulesInputsS_of m hoff φ)
       (ConLeche.Rules.whnf_bridge (ConLeche.ensureSortCore_inv h))
+  hasType h m _ hoff φ := pureOps_hasTy h m hoff φ
+  eqTyped h m _ hoff φ := by
+    obtain ⟨ta, tb, hta, htb, ht, hd⟩ := ConLeche.pureOps_eqTyped_inv h
+    exact .of_infer
+      (Rules.infer_sound m (rulesInputsS_of m hoff φ) (ConLeche.Rules.inferTypeCore_bridge hta))
+      (Rules.infer_sound m (rulesInputsS_of m hoff φ) (ConLeche.Rules.inferTypeCore_bridge htb))
+      (Rules.defeq_sound m (rulesInputsS_of m hoff φ) (ConLeche.Rules.isDefEqCore_bridge ht))
+      (Rules.defeq_sound m (rulesInputsS_of m hoff φ) (ConLeche.Rules.isDefEqCore_bridge hd))
   inferBv h := ConLeche.infer_full_bvarClosed (ConLeche.Rules.inferTypeCore_bridge h)
   spineExt hx hT hds h m _ hoff φ :=
-    checkSpineAt_rows
-      (fun h => Rules.infer_sound m (rulesInputsS_of m hoff φ) (ConLeche.Rules.inferTypeCore_bridge h))
-      (fun h => Rules.defeq_sound m (rulesInputsS_of m hoff φ) (ConLeche.Rules.isDefEqCore_bridge h))
+    checkSpineAt_rows (fun h => pureOps_hasTy h m hoff φ)
       ((ConLeche.checkSpineAt_ext hx _ _ hT hds).trans h)
 
 /-! ## The rows a model step reads, from the contract -/
@@ -136,6 +217,8 @@ structure OpsClaims (ops : CheckerOps CheckM) (env : Env) (M : Name → List Nat
   defeq : ∀ {d : Nat} {a b : Expr}, ops.isDefEq env d a b = .ok true → DefEqSem M φ d a b
   ensureSort : ∀ {d : Nat} {t : Expr} {u : Level}, ops.ensureSort env d t = .ok u →
     RedSem M φ d t (.sort u)
+  hasType : ∀ {d : Nat} {a ty : Expr}, ops.hasType env d a ty = .ok true → HasTySem M φ d a ty
+  eqTyped : ∀ {d : Nat} {a b : Expr}, ops.eqTyped env d a b = .ok true → EqTySem M φ d a b
   inferBv : ∀ {d : Nat} {e t : Expr}, ops.inferType env d e = .ok t →
     e.looseBVarsBounded 0 = true
 
@@ -147,6 +230,8 @@ theorem opsClaims [ConLeche.OpsW ops] [hs : OpsSoundAt V ops env₀ M₀] (m : E
   whnf h := OpsSoundAt.whnf h m hoff φ
   defeq h := hs.defeq h m hag hoff φ
   ensureSort h := hs.ensureSort h m hag hoff φ
+  hasType h := hs.hasType h m hag hoff φ
+  eqTyped h := hs.eqTyped h m hag hoff φ
   inferBv h := hs.inferBv h
 
 /-- **What a model of an environment gives a block's proof**: the unstored names are the base's,

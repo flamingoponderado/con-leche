@@ -74,7 +74,7 @@ namespace ConLeche
   | 0, _, _, _, _, _ => throw (.notImplemented "nested positivity: fuel")
   | fuel + 1, prog, dep, kb, e, st => do
     let hi := ctx.hiAt prog.length
-    let w ← ops.whnf env dep e
+    let w ← nestWhnf ops env ctx hi dep e
     -- `const`: the reduct mentions no member and no hole; the normal
     -- form is the input when it mentions none either, else the reduct
     if !w.nestOcc ctx.names ctx.nP hi then

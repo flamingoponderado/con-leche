@@ -96,7 +96,7 @@ def recTyCheck (ops : CheckerOps m) (fe : FEnv) (rec : Name)
 /-- **One rule's check**: the record's right-hand side
 `s` is closed, at the record's level parameters `lps`, resolving at
 `fe`; it and the generated `g` are inferred, their types are
-definitionally equal, and so are they. -/
+definitionally equal, and so are they (`eqTyped`). -/
 def ruleAgree (ops : CheckerOps m) (fe : FEnv) (rec ctor : Name)
     (lps : List Name) (s g : Expr) : m Unit := do
   unless s.looseBVarsBounded 0 && !s.hasFvar && !g.hasFvar do
@@ -107,14 +107,9 @@ def ruleAgree (ops : CheckerOps m) (fe : FEnv) (rec ctor : Name)
       parameter")
   unless s.constsResolveF fe do
     throw (unresolvedConstsError s!"the recursor {rec}'s rule for {ctor}" s)
-  let ts ← ops.inferType fe.env 0 s
-  let tg ← ops.inferType fe.env 0 g
-  unless ← ops.isDefEq fe.env 0 ts tg do
-    throw (.invalid s!"the recursor {rec}'s rule for {ctor} has a right-hand side whose \
-      type is not the generated one's")
-  unless ← ops.isDefEq fe.env 0 s g do
+  unless ← ops.eqTyped fe.env 0 s g do
     throw (.invalid s!"the recursor {rec}'s rule for {ctor} has a right-hand side that is \
-      not definitionally equal to the generated one")
+      not definitionally equal to the generated one, at its type")
 
 /-- **An auxiliary recursor's type fires where the generated one
 does**: its major's domain (binder `mI`) is the container at the

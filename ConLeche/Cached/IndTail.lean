@@ -110,14 +110,9 @@ def ruleAgreeC (fe : FEnv) (rec ctor : Name) (lps : List Name) (s g : Expr) :
       parameter")
   unless constsResolveFC fe s do
     throw (unresolvedConstsErrorLC true s!"the recursor {rec}'s rule for {ctor}" s)
-  let ts ← inferI mode fe false checkFuel false 0 s
-  let tg ← inferI mode fe false checkFuel false 0 g
-  unless ← defeqI mode fe false checkFuel 0 ts tg do
-    throw (.invalid s!"the recursor {rec}'s rule for {ctor} has a right-hand side whose \
-      type is not the generated one's")
-  unless ← defeqI mode fe false checkFuel 0 s g do
+  unless ← eqTypedI mode fe 0 s g do
     throw (.invalid s!"the recursor {rec}'s rule for {ctor} has a right-hand side that is \
-      not definitionally equal to the generated one")
+      not definitionally equal to the generated one, at its type")
 
 /-- The cached `streamRulesShape`. -/
 def streamRulesShapeC (rec : Name) : List RecRule → List (ConstantVal × Nat) → CheckCM Unit

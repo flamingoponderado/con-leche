@@ -159,7 +159,7 @@ theorem checkSpineAtS_spec (henv : EnvWF env) {d : Nat} :
   | cons a as ih =>
     intro T s₀ hs hds hT
     sym only [conleche_grind, checkSpineAt.eq_2] =>
-      vcgen [checkSpineAt.eq_def, inferS_spec henv, defeqS_spec henv, ih] <;> finish
+      vcgen [checkSpineAt.eq_def, hasTypeS_spec henv, ih] <;> finish
 
 /-- A family at a key, at the cached operations. -/
 theorem familyKeyCheckS_spec (henv : EnvWF env) {find? : Name → Option ConstantInfo}
@@ -550,6 +550,15 @@ section Top
 
 variable {env : Env}
 
+/-- The walk's head normal form at the shared operations. -/
+theorem nestWhnfS_spec (henv : EnvWF env) {ctx : NestCtx} {hi d : Nat} {e : Expr}
+    {s₀ : CState} (hs : CSOK .verified false env s₀) (hw : WScoped d e) :
+    ⦃fun s => s = s₀⦄ nestWhnf (sharedOpsC .verified (mkFEnv env)) env ctx hi d e
+    ⦃fun v s' => CSOK .verified false env s' ∧
+      nestWhnf (pureOps .verified) env ctx hi d e = .ok v ∧ WScoped d v; ⊤⦄ := by
+  sym only [conleche_grind, nestWhnf.eq_1] =>
+    vcgen [nestWhnf, whnfS_spec henv] <;> finish
+
 /-- **`nestPos` at the shared operations**: every successful cached run
 is a pure one, with the same result. -/
 theorem nestPosS_spec (henv : EnvWF env) {ctx : NestCtx}
@@ -565,7 +574,7 @@ theorem nestPosS_spec (henv : EnvWF env) {ctx : NestCtx}
   | succ fuel ih =>
     intro prog dep kb e st s₀ hs hw
     sym only [conleche_grind, nestPos.eq_2] =>
-      vcgen [nestPos, whnfS_spec henv, ih.triple,
+      vcgen [nestPos, nestWhnfS_spec henv, ih.triple,
         nestContS_spec henv hc ih (dep := dep)] <;> finish
 
 /-- The member holes: scoped at the walk's depth, each a variable. -/

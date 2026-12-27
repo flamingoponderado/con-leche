@@ -145,6 +145,14 @@ theorem groupCtors_mem_of {nPc : Nat} :
 
 end Lemmas
 
+/-- The walk's head normal form adds no leaf. -/
+theorem nestWhnf_leaves {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : NestCtx}
+    (henv : EnvWF env) {hi d : Nat} {e w : Expr} (h : nestWhnf ops env ctx hi d e = .ok w) :
+    ∀ l ∈ w.fvarLeaves, l ∈ e.fvarLeaves := by
+  rcases nestWhnf_or h with rfl | h
+  · exact fun _ h => h
+  · exact OpsW.leaves henv h
+
 /-- **Every node of a derivation has its stack's key leaves** (see the module docstring): the
 walk's environment well formed, its containers' types and constructor types closed. -/
 theorem posD_leafOk {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : NestCtx} (henv : EnvWF env)
@@ -158,7 +166,7 @@ theorem posD_leafOk {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : Nest
   | @pi prog dep kb e a b k nb ts hw hocc ha hb ih =>
     intro hS hd hl
     refine ih hS (by omega) fun l hl' hlt => ?_
-    have hwl := OpsW.leaves henv hw
+    have hwl := nestWhnf_leaves henv hw
     rcases Expr.fvarLeaves_instantiate1 b 0 hl' with h | h
     · exact hl l (hwl l (by simp only [Expr.fvarLeaves, List.mem_append]; exact Or.inr h)) hlt
     · simp only [Expr.fvarLeaves, List.mem_cons] at h
@@ -170,7 +178,7 @@ theorem posD_leafOk {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : Nest
   | @contNew prog dep kb e w n us L nPc nI cty grp ts hw hocc hfn hnm hq hlen hquot hidx hds hdsw
       hnI hhead hsc hfr ih =>
     intro hS hd hl
-    have hwl := OpsW.leaves henv hw
+    have hwl := nestWhnf_leaves henv hw
     have hkl : ∀ x ∈ w.getAppArgs.take nPc, ∀ l ∈ x.fvarLeaves, StackLeaf ops env ctx
         prog l := fun x hx l hlx =>
       hl l (hwl l (fvarLeaves_getAppArgs (List.mem_of_mem_take hx) l hlx))
@@ -183,7 +191,7 @@ theorem posD_leafOk {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : Nest
   | @contHit prog dep kb e w n us L nPc nI cty grp ts hw hocc hfn hnm hq hlen hquot hidx hds
       hdsw hnI hmem hfr ih =>
     intro hS hd hl
-    have hwl := OpsW.leaves henv hw
+    have hwl := nestWhnf_leaves henv hw
     have hkl : ∀ x ∈ w.getAppArgs.take nPc, ∀ l ∈ x.fvarLeaves,
         StackLeaf ops env ctx [] l := fun x hx l hlx => by
       have hlt := (Expr.WScoped_leaves x (hdsw x hx) l hlx).1

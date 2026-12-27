@@ -51,13 +51,15 @@ structure EnvFree (ops : CheckerOps m) : Prop where
   isDefEq : ∀ e, ops.isDefEq e = ops.isDefEq Env.empty
   ensureSort : ∀ e, ops.ensureSort e = ops.ensureSort Env.empty
   whnf : ∀ e, ops.whnf e = ops.whnf Env.empty
+  hasType : ∀ e, ops.hasType e = ops.hasType Env.empty
+  eqTyped : ∀ e, ops.eqTyped e = ops.eqTyped Env.empty
 
 theorem sharedOpsC_envFree (mode : CheckMode) (fe : FEnv) : EnvFree (sharedOpsC mode fe) :=
-  ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 theorem sharedOpsRuleR_envFree (mode : CheckMode) (fe : FEnv) :
     EnvFree (sharedOpsRuleR mode fe) :=
-  ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-! ## Twin indices -/
 
@@ -571,7 +573,7 @@ theorem checkSpineAt_env (h : EnvFree ops) (env : Env) (d : Nat) :
   | a :: as, T => by
     unfold checkSpineAt
     split
-    · simp only [h.inferType env, h.isDefEq env, checkSpineAt_env h env d as]
+    · simp only [h.hasType env, checkSpineAt_env h env d as]
     · rfl
 
 theorem familyKeyCheck_env (h : EnvFree ops) (env : Env) (find? : Name → Option ConstantInfo)
@@ -645,7 +647,7 @@ theorem nestPos_env (h : EnvFree ops) (env : Env) (ctx : NestCtx) :
     have ih := nestPos_env h env ctx F
     funext prog dep kb e st
     unfold nestPos
-    simp only [h.whnf env, nestCont_env h ctx env, ih]
+    simp only [nestWhnf, h.whnf env, nestCont_env h ctx env, ih]
 
 theorem nestRoot_env (h : EnvFree ops) (env : Env) (ctx : NestCtx) (holes : List Expr) :
     ∀ css st, nestRoot ops env ctx holes css st = nestRoot ops Env.empty ctx holes css st
@@ -1102,8 +1104,7 @@ theorem streamRecsCheck_twin (h : EnvFree ops) {fe₁ fe₂ : FEnv}
         cases gs' with
         | nil => rfl
         | cons g' gs' =>
-          simp only [streamRulesCheck, ruleAgree, hR, h.inferType fe₁.env, h.inferType fe₂.env,
-            h.isDefEq fe₁.env, h.isDefEq fe₂.env, ihr]
+          simp only [streamRulesCheck, ruleAgree, hR, h.eqTyped fe₁.env, h.eqTyped fe₂.env, ihr]
     simp only [streamRecsCheck, streamRecCheck, streamRecCompare, recTyCheck, ih, hrules, hR,
       h.inferType fe₁.env, h.inferType fe₂.env, h.ensureSort fe₁.env, h.ensureSort fe₂.env,
       recTyOpened_envFree h fe₁.env fe₂.env]

@@ -169,6 +169,14 @@ def opB (fe : FEnv) (d : Nat) (a b : Expr) : CheckCM Bool :=
 def opS (fe : FEnv) (d : Nat) (e : Expr) : CheckCM Level :=
   ensureSortI mode fe false checkFuel d e
 
+/-- Shared-state typing entry point: is `a` of type `ty`? -/
+def opT (fe : FEnv) (d : Nat) (a ty : Expr) : CheckCM Bool :=
+  hasTypeI mode fe d a ty
+
+/-- Shared-state typed equality: both typed, of one type, and equal. -/
+def opE (fe : FEnv) (d : Nat) (a b : Expr) : CheckCM Bool :=
+  eqTypedI mode fe d a b
+
 /-- The per-declaration shared operations at a fixed environment
 index. -/
 def sharedOpsC (fe : FEnv) : CheckerOps CheckCM where
@@ -176,6 +184,8 @@ def sharedOpsC (fe : FEnv) : CheckerOps CheckCM where
   isDefEq _ d a b := opB mode fe d a b
   ensureSort _ d e := opS mode fe d e
   whnf _ d e := opW mode fe d e
+  hasType _ d a ty := opT mode fe d a ty
+  eqTyped _ d a b := opE mode fe d a b
 
 
 /-! ## Thin phase drivers (one `CState` per declaration)

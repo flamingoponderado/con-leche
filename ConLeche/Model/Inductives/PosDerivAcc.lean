@@ -23,7 +23,7 @@ derivation, never on the run.  Readings are `evalF M φ e` over LEVEL-indexed fr
   `R.underBoth d A` (`FrameDom.open`, `HoleRelA.underBoth`): no position shifts, so the old
   `shiftQ`/`liftM`/`HoleRelA.drop` bookkeeping goes;
 * the whnf step is the value-level reduction soundness (`RedSound`, L3's `Rules.red_sound`)
-  read at graded types (never the point), `whnf_stepS`;
+  read at graded types (never the point), `nwhnf_stepS`;
 * the two inductive steps the Nest lane left: the Π domain's reading is hole-free
   (`constOnF_of_nestOcc`) and the Π bound's mention bookkeeping (`invOnF_forallE_dom`,
   `mentPS_forallE_body`), both in `PosOcc.lean`.
@@ -271,6 +271,16 @@ theorem whnf_stepS {env : Env} (hred : RedSound M φ env) {dep : Nat} {e wt : Ex
   rw [← (h σ hσ).2]
   exact (hP σ hσ).2.2
 
+/-- The same of the walk's head normal form. -/
+theorem nwhnf_stepS {env : Env} {ctx : NestCtx} (hred : RedSound M φ env) {hi dep : Nat}
+    {e wt : Expr} (hw : ConLeche.nestWhnf ops env ctx hi dep e = .ok wt) (hfr : Frame dep e)
+    {P : (Nat → V) → Prop} (hP : FrameDom M φ P e) :
+    Frame dep wt ∧ LeavesSub wt e ∧ FrameDom M φ P wt ∧
+      ∀ σ, P σ → evalF M φ e σ = evalF M φ wt σ := by
+  rcases ConLeche.nestWhnf_or hw with rfl | hw
+  · exact ⟨hfr, fun _ h => h, hP, fun _ _ => rfl⟩
+  · exact whnf_stepS hred hw hfr hP
+
 /-- **Opening a Π's body at level `dep`**: the frames under the binder are the body's, and the
 domain's frames are the Π's. -/
 theorem FrameDom.open {P : (Nat → V) → Prop} {dep : Nat} {a b : Expr}
@@ -355,7 +365,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
   induction h with
   | @const prog dep kb e wt hw hocc =>
     intro _ hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, hsub, -, heq⟩ := nwhnf_stepS hred hw hfr hP
     have hco : ConstOnF R (evalF M φ wt) := constOnF_of_nestOcc hR.agree hocc
     refine ⟨AccConcl.of_eqOn hR.dom heq ⟨fun _ => hco.ptOnF, _, hco.accOnF,
       SizeOnF.const (empty_mem_tg w), InvOnF.const _ _⟩, ?_, ?_⟩
@@ -368,7 +378,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
         exact ⟨hfr.2.1, hfr.1, fun _ => by simpa using hne, fun _ _ => rfl⟩
   | @pi prog dep kb e a b k nb ts hw hocc ha hb ihb =>
     intro hcovk hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, hsub, hPw, heq⟩ := nwhnf_stepS hred hw hfr hP
     obtain ⟨hPb, -⟩ := FrameDom.open hfw hPw
     obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfw
     obtain ⟨⟨hTRb, Ab, hAb, hszb, hinvb⟩, houtb, hokb⟩ :=
@@ -404,7 +414,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
         exact hnbr _ ⟨σ, x, rfl, hσ, hx⟩
   | @hole prog dep kb e wt i ty hw hocc hfn hlo hhi' hlen hfree =>
     intro _ hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, hsub, -, heq⟩ := nwhnf_stepS hred hw hfr hP
     have hQ : HoleQ ctx prog i wt.getAppArgs.length := by
       refine Or.inl ⟨i - ctx.nP, ?_, by omega, hlen⟩
       simp only [NestCtx.hiAt] at hhi'; omega
@@ -414,7 +424,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
     split at hk <;> cases hk
   | @frameHole prog dep kb e wt i ty h hw hocc hfn hlo hhi' hk hfree har =>
     intro _ hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, hsub, -, heq⟩ := nwhnf_stepS hred hw hfr hP
     have hQ : HoleQ ctx prog i wt.getAppArgs.length :=
       Or.inr ⟨i - ctx.hiAt 0, h, hk, by omega, har⟩
     exact ⟨AccConcl.of_eqOn hR.dom heq (accConclS_hole hR hfn hfree hQ),
@@ -422,7 +432,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
   | @contNew prog dep kb e wt n us L nPc nI cty grp ts hw hocc hfn hnm hC hlen hquot hidx hds
       hdsw hnI hhead hsc hfrD ihf =>
     intro hcovk hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, hsub, hPw, heq⟩ := nwhnf_stepS hred hw hfr hP
     have hc := K.contNew hocc hfn hnm hC hlen hquot hidx hds hdsw hnI hhead hsc hfrD ihf
       (hcovk rfl) hhi hfw hPw hR
     exact ⟨AccConcl.of_eqOn hR.dom heq hc, (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1,
@@ -430,7 +440,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
   | @contHit prog dep kb e wt n us L nPc nI cty grp ts hw hocc hfn hnm hC hlen hquot hidx hds
       hdsw hnI hmem hfrD ihf =>
     intro hcovk hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, hsub, hPw, heq⟩ := nwhnf_stepS hred hw hfr hP
     have hc := K.contHit hocc hfn hnm hC hlen hquot hidx hds hdsw hnI hmem hfrD ihf
       (hcovk rfl) hhi hfw hPw hR
     exact ⟨AccConcl.of_eqOn hR.dom heq hc, (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1,

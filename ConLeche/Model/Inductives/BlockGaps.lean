@@ -138,9 +138,11 @@ normal form framed with the input's leaves. -/
 
 omit [SetTheory V] in
 /-- The walk's whnf keeps the frame and adds no leaf. -/
-theorem frame_whnf (hwf : ConLeche.EnvWF env) {dep : Nat} {e w : Expr}
-    (hw : ops.whnf env dep e = .ok w) (hfr : Frame dep e) :
+theorem frame_whnf (hwf : ConLeche.EnvWF env) {hi dep : Nat} {e w : Expr}
+    (hw : ConLeche.nestWhnf ops env ctx hi dep e = .ok w) (hfr : Frame dep e) :
     Frame dep w ∧ LeavesSub w e := by
+  rcases ConLeche.nestWhnf_or hw with rfl | hw
+  · exact ⟨hfr, fun _ h => h⟩
   have hsub := ConLeche.whnf_fvarLeaves hwf (ConLeche.OpsW.pure hw)
   exact ⟨⟨ConLeche.whnf_WScoped hwf (ConLeche.OpsW.pure hw) hfr.1, ConLeche.whnf_looseBVars hwf (ConLeche.OpsW.pure hw) hfr.2.1,
     fun l hl => hfr.2.2 l (hsub l hl)⟩, hsub⟩

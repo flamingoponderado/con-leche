@@ -351,24 +351,14 @@ theorem storedRhs_sem {envG : Env} (m : EnvModel V envG) (hoff : OpsAt ops envG 
       s g = .ok ()) (hgb : g.looseBVarsBounded 0 = true) (φ : Name → Nat) :
     WellDenoted m.M φ σ₀ ρ₀ s ∧ eval m.M φ σ₀ ρ₀ s = eval m.M φ σ₀ ρ₀ g := by
   have hcl := hoff.cl φ
-  obtain ⟨hsb, hsf, hgf, -, -, ts, tg, hts, htg, hdT, hdS⟩ := ConLeche.ruleAgree_inv hck
-  change ops.inferType envG 0 s = .ok ts at hts
-  change ops.inferType envG 0 g = .ok tg at htg
-  change ops.isDefEq envG 0 ts tg = .ok true at hdT
-  change ops.isDefEq envG 0 s g = .ok true at hdS
+  obtain ⟨hsb, hsf, hgf, -, -, hd⟩ := ConLeche.ruleAgree_inv hck
+  change ops.eqTyped envG 0 s g = .ok true at hd
   have hfs := frame0_of_closed hsf hsb
   have hfg := frame0_of_closed hgf hgb
   have hσs : FvarsOk m.M φ σ₀ s := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hsf)
   have hσg : FvarsOk m.M φ σ₀ g := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hgf)
-  obtain ⟨hfts, hsts, hrs⟩ := hcl.infer hts hfs
-  obtain ⟨hftg, hstg, hrg⟩ := hcl.infer htg hfg
-  obtain ⟨hws, hwts, hms⟩ := hrs σ₀ hσs
-  obtain ⟨hwg, hwtg, hmg⟩ := hrg σ₀ hσg
-  have hT : eval m.M φ σ₀ ρ₀ ts = eval m.M φ σ₀ ρ₀ tg :=
-    hcl.defeq hdT hfts hftg σ₀ (hσs.of_subset hsts) (hσg.of_subset hstg) hwts.1 hwtg.1
-      hwts.2.ne_pt hwtg.2.ne_pt
-  refine ⟨hws, IsTy.eq_of_ne_pt hwtg.2 (hT ▸ hms) hmg fun h1 h2 => ?_⟩
-  exact hcl.defeq hdS hfs hfg σ₀ hσs hσg hws hwg h1 h2
+  obtain ⟨hws, -, he⟩ := hcl.eqTyped hd hfs hfg σ₀ hσs hσg
+  exact ⟨hws, he⟩
 
 end Types
 

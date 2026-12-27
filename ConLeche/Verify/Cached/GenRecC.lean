@@ -545,6 +545,14 @@ theorem defeqS_specF (henv : EnvWF env) {d : Nat} {a b : Expr}
       ⊤⦄ :=
   defeqS_spec henv hs hwa hwb
 
+/-- `eqTypedS_spec` at the index's environment. -/
+theorem eqTypedS_specF (henv : EnvWF env) {d : Nat} {a b : Expr}
+    {s₀ : CState} (hs : CSOK .verified false env s₀) (hwa : WScoped d a) (hwb : WScoped d b) :
+    ⦃fun s => s = s₀⦄ (sharedOpsC .verified (mkFEnv env)).eqTyped (mkFEnv env).env d a b
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).eqTyped (mkFEnv env).env d a b = .ok v;
+      ⊤⦄ :=
+  eqTypedS_spec henv hs hwa hwb
+
 /-- **The check of a generated recursor type**: the checked constant is
 closed. -/
 theorem classRecTyCheckS_spec (henv : EnvWF env)
@@ -812,7 +820,7 @@ theorem ruleAgreeS_spec (henv : EnvWF env)
     ⦃fun v s' => CSOK .verified false env s' ∧
       ruleAgree (pureOps .verified) (mkFEnv env) rec ctor lps s g = .ok v; ⊤⦄ := by
   sym only [conleche_grind, ruleAgree.eq_1, → wscoped_zero_of_hasFvar_false] =>
-    vcgen [ruleAgree, inferS_specF henv, defeqS_specF henv] <;> finish
+    vcgen [ruleAgree, eqTypedS_specF henv] <;> finish
 
 /-- A rule's λ count (no operation), simulated. -/
 theorem ruleBindsS_spec {rec : Name} {rP : Nat} {r : RecRule} {s₀ : CState}

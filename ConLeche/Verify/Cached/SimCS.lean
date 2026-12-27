@@ -113,6 +113,43 @@ theorem sortS_spec (henv : EnvWF env) {d : Nat} {e : Expr}
     ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).ensureSort env d e = .ok v; ⊤⦄ :=
   opS_spec henv hs hw
 
+/-- Shared `hasType` simulates the pure one. -/
+theorem hasTypeS_spec (henv : EnvWF env) {d : Nat}
+    {a ty : Expr} {s₀ : CState} (hs : CSOK .verified false env s₀) (hwa : Expr.WScoped d a)
+    (hwt : Expr.WScoped d ty) :
+    ⦃fun s => s = s₀⦄ (sharedOpsC .verified (mkFEnv env)).hasType env d a ty
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).hasType env d a ty = .ok v; ⊤⦄ := by
+  show ⦃fun s => s = s₀⦄ (do
+    let ta ← (sharedOpsC .verified (mkFEnv env)).inferType env d a
+    (sharedOpsC .verified (mkFEnv env)).isDefEq env d ta ty) ⦃_; ⊤⦄
+  have hp : ∀ v, (do
+      let ta ← (pureOps .verified).inferType env d a
+      (pureOps .verified).isDefEq env d ta ty) = .ok v →
+      (pureOps .verified).hasType env d a ty = .ok v := fun _ h => h
+  sym only [conleche_grind] =>
+    vcgen [inferS_spec henv, defeqS_spec henv] <;> finish
+
+/-- Shared `eqTyped` simulates the pure one. -/
+theorem eqTypedS_spec (henv : EnvWF env) {d : Nat}
+    {a b : Expr} {s₀ : CState} (hs : CSOK .verified false env s₀) (hwa : Expr.WScoped d a)
+    (hwb : Expr.WScoped d b) :
+    ⦃fun s => s = s₀⦄ (sharedOpsC .verified (mkFEnv env)).eqTyped env d a b
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).eqTyped env d a b = .ok v; ⊤⦄ := by
+  show ⦃fun s => s = s₀⦄ (do
+    let ta ← (sharedOpsC .verified (mkFEnv env)).inferType env d a
+    let tb ← (sharedOpsC .verified (mkFEnv env)).inferType env d b
+    if ← (sharedOpsC .verified (mkFEnv env)).isDefEq env d ta tb then
+      (sharedOpsC .verified (mkFEnv env)).isDefEq env d a b
+    else pure false) ⦃_; ⊤⦄
+  have hp : ∀ v, (do
+      let ta ← (pureOps .verified).inferType env d a
+      let tb ← (pureOps .verified).inferType env d b
+      if ← (pureOps .verified).isDefEq env d ta tb then (pureOps .verified).isDefEq env d a b
+      else pure false) = .ok v →
+      (pureOps .verified).eqTyped env d a b = .ok v := fun _ h => h
+  sym only [conleche_grind] =>
+    vcgen [inferS_spec henv, defeqS_spec henv] <;> finish
+
 end Runners
 
 end ConLeche.Cached

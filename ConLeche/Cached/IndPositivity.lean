@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Cached.CoreC
+public import ConLeche.Cached.IndPass
 public import ConLeche.Kernel.Inductives.RecCheck
 public import ConLeche.Kernel.Inductives.BlockInstall
 
@@ -165,8 +166,7 @@ def checkSpineAtC (fe : FEnv) (d : Nat) : Expr → List Expr → CheckCM Unit
   | t, a :: as =>
     match t with
     | .forallE ty body => do
-      let ta ← inferI mode fe false checkFuel false d a
-      unless ← defeqI mode fe false checkFuel d ta ty do
+      unless ← hasTypeI mode fe d a ty do
         throw (.invalid "application type mismatch at a family's parameters")
       checkSpineAtC fe d (Expr.instantiate1C body a) as
     | _ => throw (.invalid "function expected at a family's parameters")
@@ -428,6 +428,10 @@ def nestContC (ctx : NestCtx) (fe : FEnv)
       fully applied)")
   nestContKeyC mode ctx fe rec prog kb n us (args.take q.1) q.1 ni.2 st
 
+/-- The cached `nestWhnf`. -/
+def nestWhnfC (fe : FEnv) (ctx : NestCtx) (hi dep : Nat) (e : Expr) : CheckCM Expr :=
+  if Expr.nestOccC ctx.names ctx.nP hi e then whnfI mode fe false checkFuel dep e else pure e
+
 /-- **The cached positivity function** (`nestPos`): the cached core's
 `whnf`, the occurrence tests by `nestOccC`, the binder opened by
 `instantiate1C` and closed by `abstract1C`, the spine by `getAppArgsC`. -/
@@ -437,7 +441,7 @@ def nestPosC (fe : FEnv) (ctx : NestCtx) :
   | 0, _, _, _, _, _ => throw (.notImplemented "nested positivity: fuel")
   | fuel + 1, prog, dep, kb, e, st => do
     let hi := ctx.hiAt prog.length
-    let w ← whnfI mode fe false checkFuel dep e
+    let w ← nestWhnfC mode fe ctx hi dep e
     if !Expr.nestOccC ctx.names ctx.nP hi w then
       return (.ordinary, (if Expr.nestOccC ctx.names ctx.nP hi e then w else e), st)
     match w with

@@ -209,6 +209,38 @@ theorem headD_mem_of_ne_nil {α : Type} [Inhabited α] {l : List α} (h : l ≠ 
   obtain ⟨a, as, rfl⟩ := List.exists_cons_of_ne_nil h
   simp
 
+/-! ## The walk's head normal form -/
+
+section NestWhnf
+
+variable {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx} {hi d : Nat} {e w : Expr}
+
+/-- The walk's head normal form is the term itself or its reduct. -/
+theorem nestWhnf_or (h : nestWhnf ops env ctx hi d e = .ok w) :
+    w = e ∨ ops.whnf env d e = .ok w := by
+  unfold nestWhnf at h
+  split at h
+  · exact .inr h
+  · exact .inl (Except.ok.inj h).symm
+
+/-- What head reduction keeps, the walk's head normal form keeps. -/
+theorem nestWhnf_keep {P : Nat → Expr → Prop}
+    (hP : ∀ d e w, ops.whnf env d e = .ok w → P d e → P d w)
+    (h : nestWhnf ops env ctx hi d e = .ok w) (he : P d e) : P d w := by
+  rcases nestWhnf_or h with rfl | h
+  · exact he
+  · exact hP _ _ _ h he
+
+/-- Where a member or a hole is left, the term was reduced. -/
+theorem nestWhnf_occ (h : nestWhnf ops env ctx hi d e = .ok w)
+    (hocc : w.nestOcc ctx.names ctx.nP hi = true) : ops.whnf env d e = .ok w := by
+  unfold nestWhnf at h
+  split at h
+  · exact h
+  · next hn => cases h; exact absurd hocc hn
+
+end NestWhnf
+
 /-- The walk's judgments (see the module docstring). -/
 inductive PosJ where
   | field (prog : List NestHole) (dep kb : Nat) (e : Expr) (k : NestFieldKind) (nf : Expr)
@@ -224,7 +256,7 @@ inductive PosD (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) :
     PosJ → List PosTree → Prop where
   /-- the reduct mentions no member and no hole -/
   | const {prog : List NestHole} {dep kb : Nat} {e w : Expr}
-      (hw : ops.whnf env dep e = .ok w)
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) :
       PosD ops env ctx
         (.field prog dep kb e .ordinary
@@ -232,7 +264,7 @@ inductive PosD (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) :
   /-- a Π with a hole-free domain and a positive body -/
   | pi {prog : List NestHole} {dep kb : Nat} {e a b : Expr} {k : NestFieldKind}
       {nb : Expr} {ts : List PosTree}
-      (hw : ops.whnf env dep e = .ok (.forallE a b))
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok (.forallE a b))
       (hocc : (Expr.forallE a b).nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (ha : a.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
       (hb : PosD ops env ctx (.field prog (dep + 1) (kb + 1) (b.instantiate1 (.fvar dep a)) k nb)
@@ -240,7 +272,7 @@ inductive PosD (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) :
       PosD ops env ctx (.field prog dep kb e k (.forallE a (nb.abstract1 dep))) ts
   /-- a member hole at hole-free indices, full arity -/
   | hole {prog : List NestHole} {dep kb : Nat} {e w : Expr} {i : Nat} {ty : Expr}
-      (hw : ops.whnf env dep e = .ok w)
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (hfn : w.getAppFn = .fvar i ty) (hlo : ctx.nP ≤ i) (hhi : i < ctx.hiAt 0)
       (hlen : w.getAppArgs.length = ctx.nIdxs.getD (i - ctx.nP) 0)
@@ -252,7 +284,7 @@ inductive PosD (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) :
   full arity -/
   | frameHole {prog : List NestHole} {dep kb : Nat} {e w : Expr} {i : Nat} {ty : Expr}
       {h : NestHole}
-      (hw : ops.whnf env dep e = .ok w)
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (hfn : w.getAppFn = .fvar i ty) (hlo : ctx.hiAt 0 ≤ i) (hhi : i < ctx.hiAt prog.length)
       (hk : prog.reverse[i - ctx.hiAt 0]? = some h)
@@ -263,7 +295,7 @@ inductive PosD (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) :
   | contNew {prog : List NestHole} {dep kb : Nat} {e w : Expr} {n : Name} {us : List Level}
       {L : List (ConstantVal × Nat)} {nPc nI : Nat} {cty : Expr} {grp : List (Name × Expr)}
       {ts : List PosTree}
-      (hw : ops.whnf env dep e = .ok w)
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (hfn : w.getAppFn = .const n us) (hnm : ctx.names.contains n = false)
       (hC : nestContainer ctx n = some (nPc, L)) (hlen : w.getAppArgs.length = nPc + nI)
@@ -284,7 +316,7 @@ inductive PosD (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) :
   | contHit {prog : List NestHole} {dep kb : Nat} {e w : Expr} {n : Name}
       {us : List Level} {L : List (ConstantVal × Nat)} {nPc nI : Nat} {cty : Expr}
       {grp : List (Name × Expr)} {ts : List PosTree}
-      (hw : ops.whnf env dep e = .ok w)
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (hfn : w.getAppFn = .const n us) (hnm : ctx.names.contains n = false)
       (hC : nestContainer ctx n = some (nPc, L)) (hlen : w.getAppArgs.length = nPc + nI)

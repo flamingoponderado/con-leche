@@ -89,7 +89,7 @@ private theorem posD_nestReadS_aux {M : Name → List Nat → V} {φ : Name → 
     intro prog dep kb e k nf hJ b hk hhi hfr P hP
     injection hJ with h1 h2 h3 h4 h5 h6
     subst h1 h2 h3 h4 h5 h6
-    obtain ⟨hfw, -, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, -, hPw, heq⟩ := nwhnf_stepS hred hw hfr hP
     obtain ⟨hPb, -⟩ := FrameDom.open hfw hPw
     obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfw
     obtain ⟨hnbB, hnbW, bs, w, n, us, nPc, nI, L, cty, grp, anc, kids, rfl, hfn, hnm, hC, hlen,
@@ -137,7 +137,7 @@ private theorem posD_nestReadS_aux {M : Name → List Nat → V} {φ : Name → 
     intro prog dep kb e k nf hJ b hk hhi hfr P hP
     injection hJ with h1 h2 h3 h4 h5 h6
     subst h1 h2 h3 h4 h6
-    obtain ⟨hfw, -, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, -, hPw, heq⟩ := nwhnf_stepS hred hw hfr hP
     have hgrp : n ∈ grp.map (·.1) := by
       have : (n, cty) ∈ grp := List.mem_of_getElem? (by rw [← List.head?_eq_getElem?]; exact hhead)
       exact List.mem_map_of_mem (f := (·.1)) this
@@ -156,7 +156,7 @@ private theorem posD_nestReadS_aux {M : Name → List Nat → V} {φ : Name → 
     intro prog dep kb e k nf hJ b hk hhi hfr P hP
     injection hJ with h1 h2 h3 h4 h5 h6
     subst h1 h2 h3 h4 h6
-    obtain ⟨hfw, -, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, -, hPw, heq⟩ := nwhnf_stepS hred hw hfr hP
     refine ⟨hfw.2.1, hfw.1, [], w, n, us, nPc, nI, L, cty, grp, [], ts, rfl, hfn, hnm, hq,
       hlen, ConLeche.OpsW.nestInstType_eq (ops := ops) ▸ hnI, hidx, fun x hx => ⟨(hds x hx).1, Expr.WScoped.mono
         (by simp only [NestCtx.hiAt]; omega) (hdsw x hx)⟩, hmem, List.mem_singleton_self _,

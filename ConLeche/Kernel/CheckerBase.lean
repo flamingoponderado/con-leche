@@ -30,6 +30,10 @@ structure CheckerOps (m : Type → Type) where
   isDefEq : Env → Nat → Expr → Expr → m Bool
   ensureSort : Env → Nat → Expr → m Level
   whnf : Env → Nat → Expr → m Expr
+  /-- Is the term (first) of the type (second)? -/
+  hasType : Env → Nat → Expr → Expr → m Bool
+  /-- Are both terms typed, of one type, and definitionally equal? -/
+  eqTyped : Env → Nat → Expr → Expr → m Bool
 
 variable (mode : CheckMode)
 
@@ -39,6 +43,14 @@ def pureOps : CheckerOps CheckM where
   isDefEq env d a b := isDefEqCore mode false env d a b
   ensureSort env d e := ensureSortCore mode false env d e
   whnf env d e := ConLeche.whnf mode false env d e
+  hasType env d a ty := do
+    let ta ← inferTypeCore mode false env d a
+    isDefEqCore mode false env d ta ty
+  eqTyped env d a b := do
+    let ta ← inferTypeCore mode false env d a
+    let tb ← inferTypeCore mode false env d b
+    if ← isDefEqCore mode false env d ta tb then isDefEqCore mode false env d a b
+    else pure false
 
 /-- **The verdict at a term whose constants do not all resolve.**
 

@@ -99,13 +99,12 @@ theorem inferRow_depth {d d' : Nat} {e t : Expr}
 
 /-! ## The spine kit: the arguments of a checked spine fit the telescope -/
 
-/-- **`checkSpineAt` over any operations record, on values**: each argument's inferred type is
-compared with its binder's domain, so the two rows per argument are the certificate motive
-`CertsFSem` (`CertsF.cert_sound`). -/
+/-- **`checkSpineAt` over any operations record, on values**: each argument has its binder's
+domain for a type, so the rows are the certificate motive `CertsFSem`. -/
 theorem checkSpineAt_sem (hcl : OpsClaims ops env M φ) {d : Nat} :
     ∀ {ds : List Expr} {T : Expr}, ConLeche.checkSpineAt ops env d T ds = .ok () →
       CertsFSem M φ d T ds :=
-  checkSpineAt_rows hcl.infer hcl.defeq
+  checkSpineAt_rows hcl.hasType
 
 /-- `SpineRow`, on values: as `checkSpineAt_sem`, a derivable comparison read by the rules'
 soundness. -/
@@ -114,11 +113,12 @@ theorem spineRow_sem (m : EnvModel V env) (hO : OpsAt ops env m.M) {d : Nat} :
   | [], _, _ => Rules.CertsF.nil_sound
   | a :: as, T, h => by
     match T, h with
-    | .forallE ty body, ⟨⟨ta, hta, hb⟩, h⟩ =>
-      refine Rules.CertsF.cert_sound ((hO.cl φ).infer hta) ?_ (spineRow_sem m hO h)
-      rcases hb with hb | hb
-      · exact (hO.cl φ).defeq hb
-      · exact Rules.defeq_sound m (rulesInputsS_of m hO.off φ) hb
+    | .forallE ty body, ⟨hb, h⟩ =>
+      refine certsF_cons_of_hasTy ?_ (spineRow_sem m hO h)
+      rcases hb with hb | ⟨ta, hta, hb⟩
+      · exact (hO.cl φ).hasType hb
+      · exact .of_infer ((hO.cl φ).infer hta)
+          (Rules.defeq_sound m (rulesInputsS_of m hO.off φ) hb)
 
 /-- **The arguments of a checked spine are graded and fit the telescope.**  The head's type `T`
 is given (the constructor's or the family's stored type at the levels) and the spine was checked

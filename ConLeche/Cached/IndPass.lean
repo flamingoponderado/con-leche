@@ -20,6 +20,18 @@ open ConLeche
 
 variable (mode : CheckMode)
 
+/-- Is `a` of type `ty`?  (The cached `hasType` operation.) -/
+def hasTypeI (fe : FEnv) (d : Nat) (a ty : Expr) : CheckCM Bool := do
+  let ta ← inferI mode fe false checkFuel false d a
+  defeqI mode fe false checkFuel d ta ty
+
+/-- Are `a` and `b` typed, of one type, and equal?  (The cached `eqTyped` operation.) -/
+def eqTypedI (fe : FEnv) (d : Nat) (a b : Expr) : CheckCM Bool := do
+  let ta ← inferI mode fe false checkFuel false d a
+  let tb ← inferI mode fe false checkFuel false d b
+  if ← defeqI mode fe false checkFuel d ta tb then defeqI mode fe false checkFuel d a b
+  else pure false
+
 /-- The cached `unresolvedConstsErrorL`: the `sorryAx` test by the
 memoized `mentionsAnyConstC` (`unresolvedConstsErrorLC_eq`). -/
 def unresolvedConstsErrorLC (strOk : Bool) (where_ : String) (e : Expr) : CheckError :=

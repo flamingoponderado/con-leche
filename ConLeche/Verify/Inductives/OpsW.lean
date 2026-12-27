@@ -32,9 +32,31 @@ class OpsW (ops : CheckerOps CheckM) : Prop where
   ex : ops.whnf = ConLeche.whnf .verified false
   res : ∀ {env : Env} {d : Nat} {e t : Expr}, ops.inferType env d e = .ok t →
     (∀ l ∈ e.fvarLeaves, Verify.Res env l.2) → Verify.Res env e
+  resT : ∀ {env : Env} {d : Nat} {e t : Expr}, ops.hasType env d e t = .ok true →
+    (∀ l ∈ e.fvarLeaves, Verify.Res env l.2) → Verify.Res env e
+
+/-- A pure `hasType` is an inference and a comparison. -/
+theorem pureOps_hasType_inv {mode : CheckMode} {env : Env} {d : Nat} {e t : Expr} {b : Bool}
+    (h : (pureOps mode).hasType env d e t = .ok b) :
+    ∃ ta, (pureOps mode).inferType env d e = .ok ta ∧ (pureOps mode).isDefEq env d ta t = .ok b :=
+  exceptBind_ok h
+
+/-- A pure `eqTyped`: both sides inferred, their types equal, and they equal. -/
+theorem pureOps_eqTyped_inv {mode : CheckMode} {env : Env} {d : Nat} {a b : Expr}
+    (h : (pureOps mode).eqTyped env d a b = .ok true) :
+    ∃ ta tb, (pureOps mode).inferType env d a = .ok ta ∧ (pureOps mode).inferType env d b = .ok tb ∧
+      (pureOps mode).isDefEq env d ta tb = .ok true ∧ (pureOps mode).isDefEq env d a b = .ok true := by
+  obtain ⟨ta, hta, h⟩ := exceptBind_ok h
+  obtain ⟨tb, htb, h⟩ := exceptBind_ok h
+  obtain ⟨x, hx, h⟩ := exceptBind_ok h
+  cases x with
+  | false => simp [pure, Except.pure] at h
+  | true => exact ⟨ta, tb, hta, htb, hx, h⟩
 
 instance : OpsW (pureOps .verified) :=
-  ⟨rfl, fun h hl => infer_res (Rules.inferTypeCore_bridge h) rfl hl⟩
+  ⟨rfl, fun h hl => infer_res (Rules.inferTypeCore_bridge h) rfl hl, fun h hl => by
+    obtain ⟨ta, hta, -⟩ := pureOps_hasType_inv h
+    exact infer_res (Rules.inferTypeCore_bridge hta) rfl hl⟩
 
 variable {ops : CheckerOps CheckM} [hWO : OpsW ops] {env : Env} {d : Nat} {e w : Expr}
 
@@ -82,23 +104,22 @@ theorem OpsW.nestInstType_eq {ctx : NestCtx} {hi : Nat} {key : NestKey} :
   unfold nestInstType
   simp only [OpsW.familyTelescope_eq]
 
-/-- **Every argument of a checked spine was inferred.** -/
+/-- **Every argument of a checked spine was checked at a type.** -/
 theorem checkSpineAt_infer {ops : CheckerOps CheckM} {env : Env} {d : Nat} :
     ∀ {ds : List Expr} {T : Expr}, checkSpineAt ops env d T ds = .ok () →
-      ∀ a ∈ ds, ∃ ta, ops.inferType env d a = .ok ta
+      ∀ a ∈ ds, ∃ ta, ops.hasType env d a ta = .ok true
   | [], _, _ => fun _ h => nomatch h
   | a :: as, T, h => by
     unfold checkSpineAt at h
     split at h
-    · obtain ⟨ta, hta, h⟩ := exceptBind_ok h
-      obtain ⟨b, hb, h⟩ := exceptBind_ok h
+    · obtain ⟨b, hb, h⟩ := exceptBind_ok h
       cases b with
       | false => simp [throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at h
       | true =>
         simp only [↓reduceIte] at h
         intro x hx
         rcases List.mem_cons.mp hx with rfl | hx
-        · exact ⟨_, hta⟩
+        · exact ⟨_, hb⟩
         · exact checkSpineAt_infer h x hx
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
@@ -107,6 +128,6 @@ theorem OpsW.spine_res {ds : List Expr} {T : Expr} (h : checkSpineAt ops env d T
     (hl : ∀ a ∈ ds, ∀ l ∈ a.fvarLeaves, Verify.Res env l.2) : ∀ a ∈ ds, Verify.Res env a :=
   fun a ha => by
     obtain ⟨ta, hta⟩ := checkSpineAt_infer h a ha
-    exact hWO.res hta (hl a ha)
+    exact hWO.resT hta (hl a ha)
 
 end ConLeche

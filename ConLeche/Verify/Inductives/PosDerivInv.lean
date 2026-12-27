@@ -769,11 +769,11 @@ theorem nestPos_deriv (hctx : NestCtxOk ctx) (hroot : NestRootOk ctx)
     have ih := nestPos_deriv hctx hroot hwsc fuel
     intro prog dep kb e st k nf st' hrun hhi hws hsc hI
     rw [nestPos] at hrun
-    cases hw : ops.whnf env dep e with
+    cases hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e with
     | error err => simp [hw, bind, Except.bind] at hrun
     | ok w =>
       simp only [hw, bind, Except.bind] at hrun
-      have hwsw := hwsc dep e w hw hws
+      have hwsw := nestWhnf_keep hwsc hw hws
       by_cases hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false
       · rw [ite_eq_left (by simpa using hocc)] at hrun
         simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hrun

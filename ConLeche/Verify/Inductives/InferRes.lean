@@ -133,28 +133,29 @@ theorem checkSpineAt_ext {env₁ env₂ : Env} (hx : EnvExt env₁ env₂) (d : 
     | forallE ty body =>
       obtain ⟨hty, hb⟩ := res_forall.mp hT
       obtain ⟨hinf, hP⟩ := (Verify.knot_ext .verified hx false).infer d ha
-      have hinf' : (pureOps .verified).inferType env₂ d a
-          = (pureOps .verified).inferType env₁ d a := hinf
-      simp only
-      rw [hinf']
-      cases hi : (pureOps .verified).inferType env₁ d a with
-      | error e => rfl
-      | ok ta =>
-        have hta : Res env₁ ta := hP ta hi
-        obtain ⟨hdq, -⟩ := (Verify.knot_ext .verified hx false).defeq d hta hty
-        have hdq' : (pureOps .verified).isDefEq env₂ d ta ty
-            = (pureOps .verified).isDefEq env₁ d ta ty := hdq
-        simp only [bind, Except.bind]
-        rw [hdq']
-        cases (pureOps .verified).isDefEq env₁ d ta ty with
+      have ht : (pureOps .verified).hasType env₂ d a ty = (pureOps .verified).hasType env₁ d a ty := by
+        show (inferTypeCore .verified false env₂ d a >>= fun ta =>
+            isDefEqCore .verified false env₂ d ta ty) =
+          (inferTypeCore .verified false env₁ d a >>= fun ta =>
+            isDefEqCore .verified false env₁ d ta ty)
+        rw [show inferTypeCore .verified false env₂ d a = inferTypeCore .verified false env₁ d a
+          from hinf]
+        cases hi : inferTypeCore .verified false env₁ d a with
         | error e => rfl
-        | ok b =>
-          cases b with
-          | true =>
-            simp only [↓reduceIte]
-            exact checkSpineAt_ext hx d as (res_instantiate1 ha body 0 hb)
-              fun x hx' => hds x (List.mem_cons_of_mem _ hx')
-          | false => rfl
+        | ok ta =>
+          obtain ⟨hdq, -⟩ := (Verify.knot_ext .verified hx false).defeq d (hP ta hi) hty
+          exact hdq
+      simp only
+      rw [ht]
+      cases (pureOps .verified).hasType env₁ d a ty with
+      | error e => rfl
+      | ok b =>
+        cases b with
+        | true =>
+          simp only [bind, Except.bind, ↓reduceIte]
+          exact checkSpineAt_ext hx d as (res_instantiate1 ha body 0 hb)
+            fun x hx' => hds x (List.mem_cons_of_mem _ hx')
+        | false => rfl
     | _ => rfl
 
 end ConLeche

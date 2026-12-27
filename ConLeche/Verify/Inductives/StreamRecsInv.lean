@@ -336,8 +336,7 @@ theorem ruleAgree_inv {rec ctor : Name} {lps : List Name} {s g : Expr}
     (h : ruleAgree ops fe rec ctor lps s g = .ok ()) :
     s.looseBVarsBounded 0 = true ∧ s.hasFvar = false ∧ g.hasFvar = false ∧
     s.allLevelParamsDefined lps = true ∧ s.constsResolveF fe = true ∧
-    ∃ ts tg, ops.inferType fe.env 0 s = .ok ts ∧ ops.inferType fe.env 0 g = .ok tg ∧
-      ops.isDefEq fe.env 0 ts tg = .ok true ∧ ops.isDefEq fe.env 0 s g = .ok true := by
+    ops.eqTyped fe.env 0 s g = .ok true := by
   unfold ruleAgree at h
   by_cases h1 : (s.looseBVarsBounded 0 && !s.hasFvar && !g.hasFvar) = true
   · simp only [h1, ↓reduceIte] at h
@@ -345,17 +344,11 @@ theorem ruleAgree_inv {rec ctor : Name} {lps : List Name} {s g : Expr}
     · simp only [h2, ↓reduceIte] at h
       by_cases h3 : s.constsResolveF fe = true
       · simp only [h3, ↓reduceIte] at h
-        obtain ⟨ts, hts, h⟩ := exceptBind_ok h
-        obtain ⟨tg, htg, h⟩ := exceptBind_ok h
         obtain ⟨b1, hb1, h⟩ := exceptBind_ok h
         cases b1
-        · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-        · simp only [↓reduceIte] at h
-          obtain ⟨b2, hb2, h⟩ := exceptBind_ok h
-          cases b2
-          · simp [throw, throwThe, MonadExceptOf.throw] at h
-          · simp only [Bool.and_eq_true, Bool.not_eq_true'] at h1
-            exact ⟨h1.1.1, h1.1.2, h1.2, h2, h3, ts, tg, hts, htg, hb1, hb2⟩
+        · simp [throw, throwThe, MonadExceptOf.throw] at h
+        · simp only [Bool.and_eq_true, Bool.not_eq_true'] at h1
+          exact ⟨h1.1.1, h1.1.2, h1.2, h2, h3, hb1⟩
       · simp [h3, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     · simp [h2, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [h1, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h

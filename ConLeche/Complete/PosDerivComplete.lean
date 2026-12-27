@@ -68,14 +68,14 @@ inductive PosJR where
 fuel index. -/
 inductive PosDR (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) : Nat → PosJR → Prop where
   | const {n : Nat} {act : List NestKey} {prog : List NestHole} {dep kb : Nat} {e w : Expr}
-      (hw : ops.whnf env dep e = .ok w)
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) :
       PosDR ops env ctx (n + 1)
         (.field act prog dep kb e .ordinary
           (if e.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) then w else e))
   | pi {n m : Nat} {act : List NestKey} {prog : List NestHole} {dep kb : Nat} {e a b : Expr}
       {k : NestFieldKind} {nb : Expr}
-      (hw : ops.whnf env dep e = .ok (.forallE a b))
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok (.forallE a b))
       (hocc : (Expr.forallE a b).nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (ha : a.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
       (hm : m < n)
@@ -84,7 +84,7 @@ inductive PosDR (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) : Nat → 
       PosDR ops env ctx n (.field act prog dep kb e k (.forallE a (nb.abstract1 dep)))
   | hole {n : Nat} {act : List NestKey} {prog : List NestHole} {dep kb : Nat} {e w : Expr} {i : Nat}
       {ty : Expr}
-      (hw : ops.whnf env dep e = .ok w)
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (hfn : w.getAppFn = .fvar i ty) (hlo : ctx.nP ≤ i) (hhi : i < ctx.hiAt 0)
       (hlen : w.getAppArgs.length = ctx.nIdxs.getD (i - ctx.nP) 0)
@@ -94,7 +94,7 @@ inductive PosDR (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) : Nat → 
           (if kb = 0 then .recursive (i - ctx.nP) else .reflexive (i - ctx.nP)) w)
   | frameHole {n : Nat} {act : List NestKey} {prog : List NestHole} {dep kb : Nat} {e w : Expr}
       {i : Nat} {ty : Expr} {h : NestHole}
-      (hw : ops.whnf env dep e = .ok w)
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (hfn : w.getAppFn = .fvar i ty) (hlo : ctx.hiAt 0 ≤ i) (hhi : i < ctx.hiAt prog.length)
       (hk : prog.reverse[i - ctx.hiAt 0]? = some h)
@@ -106,7 +106,7 @@ inductive PosDR (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) : Nat → 
   | cont {n m : Nat} {act : List NestKey} {prog : List NestHole} {dep kb : Nat} {e w : Expr}
       {c : Name} {us : List Level} {L : List (ConstantVal × Nat)} {nPc nI : Nat} {cty : Expr}
       {grp : List (Name × Expr)}
-      (hw : ops.whnf env dep e = .ok w)
+      (hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e = .ok w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (hfn : w.getAppFn = .const c us) (hnm : ctx.names.contains c = false)
       (hC : nestContainer ctx c = some (nPc, L)) (hlen : w.getAppArgs.length = nPc + nI)

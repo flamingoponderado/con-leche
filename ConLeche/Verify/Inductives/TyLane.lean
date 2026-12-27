@@ -42,14 +42,14 @@ namespace ConLeche
 @[expose] def DomOk (ops : CheckerOps CheckM) (env : Env) (d : Nat) (e : Expr) : Prop :=
   ∃ t u, ops.inferType env d e = .ok t ∧ ops.ensureSort env d t = .ok u
 
-/-- **A spine checked against a telescope**: per argument, its inferred type compared with the
-binder's domain (by the operations, or derivably: con-leche's own comparison at an application
-may run in its eager mode). -/
+/-- **A spine checked against a telescope**: per argument, it has the binder's domain for a type
+(by the operations, or its inferred type is derivably equal to it: con-leche's own comparison at
+an application may run in its eager mode). -/
 @[expose] def SpineRow (ops : CheckerOps CheckM) (env : Env) (d : Nat) : Expr → List Expr → Prop
   | _, [] => True
   | .forallE ty body, a :: as =>
-    (∃ ta, ops.inferType env d a = .ok ta ∧
-      (ops.isDefEq env d ta ty = .ok true ∨ Rules.DefEq env d ta ty)) ∧
+    (ops.hasType env d a ty = .ok true ∨
+      ∃ ta, ops.inferType env d a = .ok ta ∧ Rules.DefEq env d ta ty) ∧
       SpineRow ops env d (body.instantiate1 a) as
   | _, _ :: _ => False
 
@@ -146,7 +146,7 @@ theorem spineRow_of_infer {env : Env} {d : Nat} :
     obtain ⟨rfl, rfl⟩ := Expr.forallE.inj (whnf_forallE_eq hw).symm
     have hsp0 : (bd.stripPis as.length).isSome = true := by
       simpa [Expr.stripPis] using hsp
-    exact ⟨⟨ta, hta, .inr ((Rules.bridgeAt env _).2.2.1 hde)⟩,
+    exact ⟨.inr ⟨ta, hta, (Rules.bridgeAt env _).2.2.1 hde⟩,
       spineRow_of_infer as hinf' htfa (Expr.stripPis_instantiate1_isSome _ 0 hsp0)⟩
 
 /-- **An inferred application spine infers every argument.** -/

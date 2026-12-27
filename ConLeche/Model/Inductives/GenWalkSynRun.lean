@@ -75,9 +75,9 @@ theorem posD_fieldOut
   | @const prog dep kb e w hw hocc =>
     intro _ hb hw' hr
     unfold FieldOut
-    have hwB := hwb _ _ _ hw hb
-    have hwW := hws _ _ _ hw hw'
-    have hwR := hwr _ _ _ hw hr
+    have hwB := nestWhnf_keep hwb hw hb
+    have hwW := nestWhnf_keep hws hw hw'
+    have hwR := nestWhnf_keep hwr hw hr
     refine ⟨by split <;> assumption, by split <;> assumption, by split <;> assumption,
       fun _ => ?_, fun b hk => (nomatch hk),
       fun t hk => by rcases hk with hk | hk <;> exact (nomatch hk),
@@ -88,9 +88,9 @@ theorem posD_fieldOut
   | @pi prog dep kb e a b k nb ts hw hocc ha hb ihb =>
     intro hhi hbB hbW hbR
     unfold FieldOut
-    have hwB := hwb _ _ _ hw hbB
-    have hwW := hws _ _ _ hw hbW
-    have hwR := hwr _ _ _ hw hbR
+    have hwB := nestWhnf_keep hwb hw hbB
+    have hwW := nestWhnf_keep hws hw hbW
+    have hwR := nestWhnf_keep hwr hw hbR
     simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hwB
     simp only [Expr.WScoped] at hwW
     obtain ⟨haR, hbR'⟩ := ConLeche.Verify.res_forall.mp hwR
@@ -118,8 +118,8 @@ theorem posD_fieldOut
   | @hole prog dep kb e w i ty hw hocc hfn hlo hhi' hlen hfree =>
     intro _ hb hw' hr
     unfold FieldOut
-    have hwB := hwb _ _ _ hw hb
-    refine ⟨hwB, hws _ _ _ hw hw', hwr _ _ _ hw hr, fun hk => ?_, fun b hk => ?_,
+    have hwB := nestWhnf_keep hwb hw hb
+    refine ⟨hwB, nestWhnf_keep hws hw hw', nestWhnf_keep hwr hw hr, fun hk => ?_, fun b hk => ?_,
       fun t hk => ?_, fun hk => ?_⟩
     · split at hk <;> exact nomatch hk
     · split at hk <;> exact nomatch hk
@@ -137,7 +137,7 @@ theorem posD_fieldOut
   | @frameHole prog dep kb e w i ty h hw hocc hfn hlo hhi' hk hfree har =>
     intro _ hb hw' hr
     unfold FieldOut
-    refine ⟨hwb _ _ _ hw hb, hws _ _ _ hw hw', hwr _ _ _ hw hr, fun hk => (nomatch hk),
+    refine ⟨nestWhnf_keep hwb hw hb, nestWhnf_keep hws hw hw', nestWhnf_keep hwr hw hr, fun hk => (nomatch hk),
       fun b hk => (nomatch hk), fun t hk => by rcases hk with hk | hk <;> exact (nomatch hk),
       fun _ hp => ?_⟩
     subst hp
@@ -146,15 +146,15 @@ theorem posD_fieldOut
   | @contNew prog dep kb e w n us L nPc nI cty grp ts hw hocc hfn hnm =>
     intro _ hb hw' hr
     unfold FieldOut
-    have hwB := hwb _ _ _ hw hb
-    exact ⟨hwB, hws _ _ _ hw hw', hwr _ _ _ hw hr, fun hk => (nomatch hk),
+    have hwB := nestWhnf_keep hwb hw hb
+    exact ⟨hwB, nestWhnf_keep hws hw hw', nestWhnf_keep hwr hw hr, fun hk => (nomatch hk),
       fun _ _ => ⟨[], w, n, us, rfl, hfn, hnm, fun x hx => (nomatch hx), hwB⟩,
       fun t hk => by rcases hk with hk | hk <;> exact (nomatch hk), fun hk => (nomatch hk)⟩
   | @contHit prog dep kb e w n us L nPc nI cty grp ts hw hocc hfn hnm =>
     intro _ hb hw' hr
     unfold FieldOut
-    have hwB := hwb _ _ _ hw hb
-    exact ⟨hwB, hws _ _ _ hw hw', hwr _ _ _ hw hr, fun hk => (nomatch hk),
+    have hwB := nestWhnf_keep hwb hw hb
+    exact ⟨hwB, nestWhnf_keep hws hw hw', nestWhnf_keep hwr hw hr, fun hk => (nomatch hk),
       fun _ _ => ⟨[], w, n, us, rfl, hfn, hnm, fun x hx => (nomatch hx), hwB⟩,
       fun t hk => by rcases hk with hk | hk <;> exact (nomatch hk), fun hk => (nomatch hk)⟩
   | _ => trivial

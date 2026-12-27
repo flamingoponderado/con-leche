@@ -433,6 +433,14 @@ frame, constructor-list and seed judgments contribute no output. -/
       (∀ p ∈ nds, p.occDeep names = false) ∧ res.occDeep names = false
   | _ => True
 
+/-- The walk's head normal form names no member where the term names none. -/
+theorem nestWhnf_occDeep {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : NestCtx}
+    (hN : WhnfNamesFree env ctx.names) {hi d : Nat} {e w : Expr}
+    (h : nestWhnf ops env ctx hi d e = .ok w) (he : e.occDeep ctx.names = false) :
+    w.occDeep ctx.names = false :=
+  nestWhnf_keep (P := fun _ e => e.occDeep ctx.names = false)
+    (fun _ _ _ h he => OpsW.occDeep hN h he) h he
+
 /-- **Every judgment of the positivity derivation keeps member constants
 out of its normal form.** -/
 theorem posD_nfFree {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : NestCtx}
@@ -442,18 +450,18 @@ theorem posD_nfFree {ops : CheckerOps CheckM} [OpsW ops] {env : Env} {ctx : Nest
   | const hw _ =>
     intro he
     split
-    · exact OpsW.occDeep hN hw he
+    · exact nestWhnf_occDeep hN hw he
     · exact he
   | pi hw _ _ _ ihb =>
     intro he
-    have hw' := OpsW.occDeep hN hw he
+    have hw' := nestWhnf_occDeep hN hw he
     simp only [Expr.occDeep, Bool.or_eq_false_iff] at hw' ⊢
     refine ⟨hw'.1, Expr.occDeep_abstract1 _ _ 0 (ihb ?_)⟩
     exact Expr.occDeep_instantiate1 (by simpa [Expr.occDeep] using hw'.1) _ 0 hw'.2
-  | hole hw => intro he; exact OpsW.occDeep hN hw he
-  | frameHole hw => intro he; exact OpsW.occDeep hN hw he
-  | contNew hw => intro he; exact OpsW.occDeep hN hw he
-  | contHit hw => intro he; exact OpsW.occDeep hN hw he
+  | hole hw => intro he; exact nestWhnf_occDeep hN hw he
+  | frameHole hw => intro he; exact nestWhnf_occDeep hN hw he
+  | contNew hw => intro he; exact nestWhnf_occDeep hN hw he
+  | contHit hw => intro he; exact nestWhnf_occDeep hN hw he
   | frame => trivial
   | ctorsNil => trivial
   | ctorsCons => trivial

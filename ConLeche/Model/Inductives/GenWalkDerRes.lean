@@ -129,16 +129,16 @@ theorem posD_res {ops : ConLeche.CheckerOps ConLeche.CheckM} {env : Env}
   | @const prog dep kb e w hw hocc =>
     intro he
     split
-    · exact hwr _ _ _ hw he
+    · exact nestWhnf_keep hwr hw he
     · exact he
   | @pi prog dep kb e a b k nb ts hw hocc ha hb ihb =>
     intro he
-    obtain ⟨haR, hbR⟩ := res_forall.mp (hwr _ _ _ hw he)
+    obtain ⟨haR, hbR⟩ := res_forall.mp (nestWhnf_keep hwr hw he)
     exact res_forall.mpr ⟨haR, res_abstract1 dep nb 0 (ihb (res_open haR hbR))⟩
-  | @hole prog dep kb e w i ty hw => exact hwr _ _ _ hw
-  | @frameHole prog dep kb e w i ty h hw => exact hwr _ _ _ hw
-  | @contNew prog dep kb e w n us L nPc nI cty grp ts hw => exact hwr _ _ _ hw
-  | @contHit prog dep kb e w n us L nPc nI cty grp ts hw => exact hwr _ _ _ hw
+  | @hole prog dep kb e w i ty hw => exact nestWhnf_keep hwr hw
+  | @frameHole prog dep kb e w i ty h hw => exact nestWhnf_keep hwr hw
+  | @contNew prog dep kb e w n us L nPc nI cty grp ts hw => exact nestWhnf_keep hwr hw
+  | @contHit prog dep kb e w n us L nPc nI cty grp ts hw => exact nestWhnf_keep hwr hw
   | teleNil => exact fun h => ⟨h, fun _ hx => nomatch hx⟩
   | @teleCons prog base nF j a b k nd ks nds res ts ts' ha hb' iha ihb =>
     intro hc

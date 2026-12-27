@@ -552,11 +552,12 @@ theorem nestPos_nfScoped (hc : NestCtxOk ctx) (hb : NestCtxB ctx)
     have ih := nestPos_nfScoped hc hb hpar hwW hwB fuel
     intro prog dep kb e st k nf st' hrun hws hp hst
     rw [nestPos] at hrun
-    cases hw : ops.whnf env dep e with
+    cases hw : nestWhnf ops env ctx (ctx.hiAt prog.length) dep e with
     | error err => simp [hw, bind, Except.bind] at hrun
     | ok w =>
       simp only [hw, bind, Except.bind] at hrun
-      have hwsw : ScB dep w := ⟨hwW dep e w hw hws.1, hwB dep e w hw hws.2⟩
+      have hwsw : ScB dep w := ⟨nestWhnf_keep hwW hw hws.1,
+        nestWhnf_keep (P := fun _ e => e.looseBVarsBounded 0 = true) hwB hw hws.2⟩
       by_cases hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false
       · rw [ite_eq_left (by simpa using hocc)] at hrun
         simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hrun

@@ -177,7 +177,7 @@ theorem classFeROvl_env {fe : FEnv} (h : fe.ovl = []) (p : BlockShape)
 theorem sharedOpsC_congr {mode : CheckMode} {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
     sharedOpsC mode fe₁ = sharedOpsC mode fe₂ := by
-  unfold sharedOpsC opI opW opB opS
+  unfold sharedOpsC opI opW opB opS opT opE hasTypeI eqTypedI
   simp only [knotI_congr hfe htb]
 
 /-- The resolution guard reads the index through `find?` alone. -/
@@ -266,7 +266,7 @@ variable (mode : CheckMode)
 theorem sharedOpsRuleR_congr {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
     sharedOpsRuleR mode fe₁ = sharedOpsRuleR mode fe₂ := by
-  unfold sharedOpsRuleR sharedOpsC opI opW opB opS
+  unfold sharedOpsRuleR sharedOpsC opI opW opB opS opT opE hasTypeI eqTypedI
   simp only [knotI_congr hfe htb]
 
 /-- **The rule stage at the overlay is the rule stage at the pushes**,

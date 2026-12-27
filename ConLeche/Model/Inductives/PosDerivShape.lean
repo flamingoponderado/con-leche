@@ -42,9 +42,10 @@ theorem posD_field_out {env : Env} (henv : ConLeche.EnvWF env) {ctx : NestCtx} :
           (prog = [] → k ≠ .inProgress)
       | _ => True := by
   intro J ts h
-  have hwb : ∀ {dep : Nat} {e w : Expr}, ops.whnf env dep e = .ok w →
+  have hwb : ∀ {hi dep : Nat} {e w : Expr}, ConLeche.nestWhnf ops env ctx hi dep e = .ok w →
       e.looseBVarsBounded 0 = true → w.looseBVarsBounded 0 = true :=
-    fun hw hcl => ConLeche.whnf_looseBVars henv (ConLeche.OpsW.pure hw) hcl
+    fun hw hcl => ConLeche.nestWhnf_keep (P := fun _ e => e.looseBVarsBounded 0 = true)
+      (fun _ _ _ hw hcl => ConLeche.whnf_looseBVars henv (ConLeche.OpsW.pure hw) hcl) hw hcl
   induction h with
   | @const prog dep kb e w hw hocc =>
     intro hcl _
