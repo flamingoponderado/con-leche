@@ -261,81 +261,15 @@ theorem param_eval_eq (hcl : OpsClaims ops env M φ)
     (hm : ConLeche.ParamMatch ops env (pfvs.length + formerTys.length)
       (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)) pfvs a b) :
     eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt → eval M φ σ ρ₀ a = eval M φ σ ρ₀ b := by
-  intro hna hnb
-  obtain ⟨-, -, haf, hbf, hcase⟩ := hm
+  intro _ _
+  obtain ⟨-, -, haf, hbf, heq⟩ := hm
   have hp' : ∀ i x, pfvs[i]? = some x → ∃ ty, x = Expr.fvar i ty := fun i x h =>
     let ⟨ty, h1, _⟩ := hp i x h; ⟨ty, h1⟩
   have haB : a.fvarsBelow pfvs.length :=
     ConLeche.Expr.fvarsBelow_iff.mpr (ConLeche.Expr.fvarB_eq a ▸ haf)
   have hbB : b.fvarsBelow pfvs.length :=
     ConLeche.Expr.fvarsBelow_iff.mpr (ConLeche.Expr.fvarB_eq b ▸ hbf)
-  -- the values of the two moves
-  have hval : ∀ e, e.fvarsBelow pfvs.length →
-      eval M φ σ ρ₀ (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)
-        (ConLeche.targetCanonParams pfvs e)) = eval M φ σ ρ₀ e := fun e he => by
-    rw [eval_targetAbs hH, eval_canon hp' he]
-  rw [← hval a haB] at hna
-  rw [← hval b hbB] at hnb
-  rw [← hval a haB, ← hval b hbB]
-  generalize hA : ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)
-    (ConLeche.targetCanonParams pfvs a) = A at *
-  generalize hB : ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)
-    (ConLeche.targetCanonParams pfvs b) = B at *
-  rcases hcase with heq | ⟨⟨ta, hta⟩, ⟨tb, htb⟩, hd⟩
-  · rw [heq]
-  -- the frames and the placement of the two abstracted sides
-  have hpW : ∀ x ∈ pfvs, Expr.WScoped pfvs.length x := by
-    intro x hx
-    obtain ⟨i, hi⟩ := List.getElem?_of_mem hx
-    obtain ⟨ty, rfl, hty⟩ := hp i x hi
-    have hil : i < pfvs.length := (List.getElem?_eq_some_iff.mp hi).1
-    unfold Expr.WScoped; exact ⟨hil, hty.1⟩
-  have hhW : ∀ h ∈ ConLeche.targetHoles formerTys pfvs.length,
-      Expr.WScoped (pfvs.length + formerTys.length) h := by
-    intro h hh
-    simp only [ConLeche.targetHoles, List.mem_map, List.mem_range] at hh
-    obtain ⟨t, ht, rfl⟩ := hh
-    unfold Expr.WScoped; exact ⟨by omega, Expr.WScoped.of_not_hasFvar (hfT t ht).1⟩
-  have hleaf : ∀ e, e.fvarsBelow pfvs.length → ∀ l ∈ (ConLeche.targetAbs names lvls
-      (ConLeche.targetHoles formerTys pfvs.length) (ConLeche.targetCanonParams pfvs e)).fvarLeaves,
-      (∃ x ∈ pfvs, l ∈ x.fvarLeaves) ∨
-        ∃ t, t < formerTys.length ∧ l = (pfvs.length + t, formerTys.getD t default) := by
-    intro e he l hl
-    rcases ConLeche.targetAbs_fvarLeaves _ l hl with h1 | ⟨h, hh, h1⟩
-    · exact Or.inl (canon_leaves e he l h1)
-    · exact Or.inr (targetHoles_leaves (fun t ht => (hfT t ht).1) hh h1)
-  have hframe : ∀ e, e.fvarsBelow pfvs.length → ∀ te,
-      ops.inferType env (pfvs.length + formerTys.length)
-        (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)
-          (ConLeche.targetCanonParams pfvs e)) = .ok te →
-      Frame (pfvs.length + formerTys.length) (ConLeche.targetAbs names lvls
-          (ConLeche.targetHoles formerTys pfvs.length) (ConLeche.targetCanonParams pfvs e)) ∧
-        FvarsOk M φ σ (ConLeche.targetAbs names lvls
-          (ConLeche.targetHoles formerTys pfvs.length) (ConLeche.targetCanonParams pfvs e)) := by
-    intro e he te hte
-    refine ⟨⟨ConLeche.targetAbs_WScoped hhW _
-        ((ConLeche.targetCanonParams_WScoped hpW e he).mono (Nat.le_add_right _ _)),
-      hcl.inferBv hte,
-      fun l hl => ?_⟩, fun l hl => ?_⟩
-    · rcases hleaf e he l hl with ⟨x, hx, hlx⟩ | ⟨t, ht, rfl⟩
-      · exact hpL x hx l hlx
-      · exact (hfT t ht).2.1
-    · rcases hleaf e he l hl with ⟨x, hx, hlx⟩ | ⟨t, ht, rfl⟩
-      · exact hσp x hx l hlx
-      · exact ⟨(hfT t ht).2.2.1, (hfT t ht).2.2.2⟩
-  have hta' : ops.inferType env (pfvs.length + formerTys.length) A
-      = .ok ta := hta
-  have htb' : ops.inferType env (pfvs.length + formerTys.length) B
-      = .ok tb := htb
-  rw [← hA] at hta'
-  rw [← hB] at htb'
-  obtain ⟨hFA, hσA⟩ := hframe a haB ta hta'
-  obtain ⟨hFB, hσB⟩ := hframe b hbB tb htb'
-  rw [hA] at hFA hσA hta'
-  rw [hB] at hFB hσB htb'
-  have hgA := ((hcl.infer hta' hFA).2.2 σ hσA).1
-  have hgB := ((hcl.infer htb' hFB).2.2 σ hσB).1
-  exact hcl.defeq hd hFA hFB σ hσA hσB hgA hgB hna hnb
+  rw [← eval_canon hp' haB, ← eval_canon hp' hbB, heq]
 
 /-- **The class match's parameters have one value, positionwise, off the point.** -/
 theorem params_eval_cond (hcl : OpsClaims ops env M φ)

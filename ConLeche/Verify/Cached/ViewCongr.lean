@@ -689,7 +689,7 @@ theorem targetParamsDefEq_env (h : EnvFree ops) (env : Env) (d : Nat) (absM : Ex
   | a :: as, b :: bs => by
     have ih := targetParamsDefEq_env h env d absM pfvs as bs
     unfold targetParamsDefEq
-    simp only [h.inferType env, h.isDefEq env, ih]
+    simp only [ih]
   | [], _ :: _ => by unfold targetParamsDefEq; rfl
   | _ :: _, [] => by unfold targetParamsDefEq; rfl
 
@@ -1035,7 +1035,7 @@ theorem classRuleOk_twin (h : EnvFree ops) {feT₁ feT₂ feR₁ feR₂ : FEnv}
     (cvR : ConstantVal) (n : Nat) (gen : Expr) :
     classRuleOk ops feT₁ feR₁ cvR n gen = classRuleOk ops feT₂ feR₂ cvR n gen := by
   unfold classRuleOk classRuleCheck
-  simp only [hT, hR, h.inferType feR₁.env, h.inferType feR₂.env]
+  simp only [hT, hR]
 
 theorem classRulesOk_twin (h : EnvFree ops) {feT₁ feT₂ feR₁ feR₂ : FEnv}
     (hT : Expr.constsResolveF feT₁ = Expr.constsResolveF feT₂)

@@ -524,21 +524,10 @@ theorem targetParamsDefEq_length {ops : CheckerOps CheckM} {env : Env} {d : Nat}
   | [], _ :: _, h | _ :: _, [], h => by simp [ConLeche.targetParamsDefEq, pure, Except.pure] at h
   | a :: as, b :: bs, h => by
     unfold ConLeche.targetParamsDefEq at h
-    dsimp only at h
     split at h
     · split at h
       · simp [targetParamsDefEq_length as bs h]
-      · simp only [bind, Except.bind] at h
-        split at h
-        · exact nomatch h
-        split at h
-        · exact nomatch h
-        split at h
-        · exact nomatch h
-        rename_i v _
-        cases v with
-        | true => simp [targetParamsDefEq_length as bs h]
-        | false => simp [pure, Except.pure] at h
+      · simp [pure, Except.pure] at h
     · simp [pure, Except.pure] at h
 
 /-- A successful class match pairs the parameters. -/

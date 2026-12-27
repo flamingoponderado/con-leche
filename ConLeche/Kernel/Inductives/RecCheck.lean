@@ -161,9 +161,9 @@ class's openers `pfvs` (variables `0 … |pfvs|-1`, the rest kept). -/
 def targetCanonParams (pfvs : List Expr) (e : Expr) : Expr :=
   e.replaceFVars fun i => pfvs[i]?
 
-/-- **Per-component parameter defeq** at depth `d`, each side moved to
-the openers and member-abstracted by `absM`: syntactically equal, or
-inferred and defeq; both sides must be closed over the parameters (no loose bound
+/-- **Per-component parameter match**, each side moved to
+the openers: the same term (an auxiliary type is recorded at the parameters the block's
+constructors apply it to, and the recursor family names it at those); both sides must be closed over the parameters (no loose bound
 variable, no free variable past the openers — anything else is no
 parameter of an instantiation and matches nothing). -/
 def targetParamsDefEq (ops : CheckerOps m) (env : Env) (d : Nat) (absM : Expr → Expr)
@@ -171,14 +171,9 @@ def targetParamsDefEq (ops : CheckerOps m) (env : Env) (d : Nat) (absM : Expr �
   | [], [] => pure true
   | a :: as, b :: bs => do
     if a.bvarB == 0 && b.bvarB == 0 && a.fvarB ≤ pfvs.length && b.fvarB ≤ pfvs.length then
-      let a' := absM (targetCanonParams pfvs a)
-      let b' := absM (targetCanonParams pfvs b)
-      if a' == b' then targetParamsDefEq ops env d absM pfvs as bs
-      else
-        let _ ← ops.inferType env d a'
-        let _ ← ops.inferType env d b'
-        if ← ops.isDefEq env d a' b' then targetParamsDefEq ops env d absM pfvs as bs
-        else pure false
+      if targetCanonParams pfvs a == targetCanonParams pfvs b then
+        targetParamsDefEq ops env d absM pfvs as bs
+      else pure false
     else pure false
   | _, _ => pure false
 

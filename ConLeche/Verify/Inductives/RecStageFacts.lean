@@ -602,23 +602,6 @@ theorem find?_consBlockRecsR_at {R : Nat → RecDatum → Bool × List RecRule} 
 
 /-! ## From `BlockRecAssembly` -/
 
-/-- **The rule's own typing run, at the stage's own bare-`k`
-environment**, stated at the list the model's bare cons is built over
-(`bareOf rs`, spelled out — `BlockStageRec`'s abbreviation is not in
-this file's public view): the rule record's `htyR`. -/
-theorem recStage_rhsInfer {envC : Env} {p : BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
-    (h : ConLeche.RecStageG ops envC p rs) :
-    ∀ r ∈ rs, ∀ rhsA ∈ r.2.1, ∃ tyR : Expr,
-      ops.inferType
-          (consBlockRecsBare p 0 (rs.map fun r => (r.1, r.2.2.1)) envC) 0 rhsA
-        = .ok tyR := by
-  obtain ⟨R⟩ := id h
-  intro r hr rhsA hrhsA
-  obtain ⟨c, hc⟩ := List.getElem?_of_mem hr
-  obtain ⟨i, rc, -, -, Q⟩ := R.ruleOutOf hc hrhsA
-  exact Q.htyR
-
 /-- The `.nested` firings' pins facts: at every stored recursor `j`
 whose rules fire `.nested lvls pins`, the rule prefix sits below the
 major, the levels and pins are well scoped at the recursor, and the

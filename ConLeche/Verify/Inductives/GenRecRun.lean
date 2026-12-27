@@ -567,13 +567,11 @@ structure ClassRuleRun (ops : CheckerOps CheckM) (feT feR : FEnv)
     (cvR : ConstantVal) (n : Nat) (gen out : Expr) : Type where
   rbs : List Expr
   body : Expr
-  tyR : Expr
   hbv : gen.looseBVarsBounded 0 = true
   hfv : gen.hasFvar = false
   hout : out = gen
   hlp : out.allLevelParamsDefined cvR.levelParams = true
   hres : out.constsResolveF feR = true
-  htyR : ops.inferType feR.env 0 out = .ok tyR
   hstrip : out.stripLams n = some (rbs, body)
   hdoms : ∀ b ∈ rbs, b.constsResolveF feT = true
 
@@ -597,7 +595,6 @@ theorem classRuleOk_run {feT feR : FEnv} {cvR : ConstantVal}
   by_cases hres : gen.constsResolveF feR = true
   case neg => rw [ite_eq_right hres] at hc; close_throw hc
   rw [ite_eq_left hres] at hc
-  obtain ⟨tyR, htyR, hc⟩ := exceptBind_ok hc
   obtain ⟨⟨rbs, body⟩, hstrip, hc⟩ := exceptBind_ok hc
   simp only at hc
   by_cases hdoms : (rbs.all fun b => b.constsResolveF feT) = true
@@ -605,8 +602,8 @@ theorem classRuleOk_run {feT feR : FEnv} {cvR : ConstantVal}
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcl
   simp only [List.all_eq_true] at hdoms
   exact ⟨{
-    rbs := rbs, body := body, tyR := tyR, hbv := hcl.1, hfv := hcl.2, hout := rfl,
-    hlp := hlp, hres := hres, htyR := htyR, hstrip := unwrapOr_ok hstrip, hdoms := hdoms }⟩
+    rbs := rbs, body := body, hbv := hcl.1, hfv := hcl.2, hout := rfl,
+    hlp := hlp, hres := hres, hstrip := unwrapOr_ok hstrip, hdoms := hdoms }⟩
 
 /-- **`classRulesOk`, inverted**: one generated rule per constructor of
 the class. -/

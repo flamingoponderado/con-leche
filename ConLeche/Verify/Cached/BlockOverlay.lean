@@ -234,7 +234,7 @@ theorem classRuleOk_congrR (hres : Expr.constsResolveF feR₁ = Expr.constsResol
     (henv : feR₁.env = feR₂.env) (cvR : ConstantVal) (n : Nat) (gen : Expr) :
     classRuleOk ops feT feR₁ cvR n gen = classRuleOk ops feT feR₂ cvR n gen := by
   unfold classRuleOk classRuleCheck
-  rw [hres, henv]
+  rw [hres]
 
 theorem classRulesOk_congrR (hres : Expr.constsResolveF feR₁ = Expr.constsResolveF feR₂)
     (henv : feR₁.env = feR₂.env) (g : ClassGen) (recOf : Nat → Option Name)

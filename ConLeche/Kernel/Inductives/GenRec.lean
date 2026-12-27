@@ -420,7 +420,8 @@ def classRecTysOk (ops : CheckerOps m) (fe : FEnv) (g : ClassGen)
 
 /-- **The check of a generated rule** (task #410: a check, its only
 output a verdict): closed, at the recursor's level parameters, resolved
-and typed at the rule-less recursors' environment `feR`, its
+at the rule-less recursors' environment `feR` (its typing is a theorem about the
+generator, not a check), its
 λ-telescope over the prefix and the fields `n` long, its λ-domains
 resolving at the constructors' environment `feT`. -/
 def classRuleCheck (ops : CheckerOps m) (feT feR : FEnv)
@@ -432,7 +433,6 @@ def classRuleCheck (ops : CheckerOps m) (feT feR : FEnv)
       parameter")
   unless gen.constsResolveF feR do
     throw (unresolvedConstsError s!"generated rule of {cvR.name}" gen)
-  let _ ← ops.inferType feR.env 0 gen
   let (rbs, _) ← unwrapOr (gen.stripLams n)
     (.internal s!"generated recursor: a rule of {cvR.name} is not a λ-telescope over the \
       recursor's prefix and the constructor's fields")

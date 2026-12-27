@@ -140,11 +140,7 @@ variable {ops : CheckerOps CheckM} {env : Env}
 @[expose] def ParamMatch (ops : CheckerOps CheckM) (env : Env) (d : Nat) (absM : Expr → Expr)
     (pfvs : List Expr) (a b : Expr) : Prop :=
   a.bvarB = 0 ∧ b.bvarB = 0 ∧ a.fvarB ≤ pfvs.length ∧ b.fvarB ≤ pfvs.length ∧
-    (absM (targetCanonParams pfvs a) = absM (targetCanonParams pfvs b) ∨
-      ((∃ ta, ops.inferType env d (absM (targetCanonParams pfvs a)) = .ok ta) ∧
-       (∃ tb, ops.inferType env d (absM (targetCanonParams pfvs b)) = .ok tb) ∧
-       ops.isDefEq env d (absM (targetCanonParams pfvs a)) (absM (targetCanonParams pfvs b))
-         = .ok true))
+    targetCanonParams pfvs a = targetCanonParams pfvs b
 
 theorem targetParamsDefEq_true {d : Nat} {absM : Expr → Expr} {pfvs : List Expr} :
     ∀ {as bs : List Expr}, targetParamsDefEq ops env d absM pfvs as bs = .ok true →
@@ -159,7 +155,6 @@ theorem targetParamsDefEq_true {d : Nat} {absM : Expr → Expr} {pfvs : List Exp
     · rename_i hg
       simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hg
       obtain ⟨⟨⟨ha0, hb0⟩, haf⟩, hbf⟩ := hg
-      dsimp only at h
       have hrest : ∀ (P : Prop), P → targetParamsDefEq ops env d absM pfvs as bs = .ok true →
           (a :: as).length = (b :: bs).length ∧ ∀ (i : Nat) (a' b' : Expr), (a :: as)[i]? = some a' →
             (b :: bs)[i]? = some b' → (i = 0 → ParamMatch ops env d absM pfvs a' b') →
@@ -177,18 +172,8 @@ theorem targetParamsDefEq_true {d : Nat} {absM : Expr → Expr} {pfvs : List Exp
         subst hi
         simp only [List.getElem?_cons_zero, Option.some.injEq] at h1 h2
         subst h1 h2
-        exact ⟨ha0, hb0, haf, hbf, Or.inl (by simpa using heq)⟩
-      · obtain ⟨ta, hta, h⟩ := exceptBind_ok h
-        obtain ⟨tb, htb, h⟩ := exceptBind_ok h
-        obtain ⟨c, hc, h⟩ := exceptBind_ok h
-        cases c
-        · simp [pure, Except.pure] at h
-        · obtain ⟨hl, hall⟩ := hrest True trivial h
-          refine ⟨hl, fun i a' b' h1 h2 => hall i a' b' h1 h2 fun hi => ?_⟩
-          subst hi
-          simp only [List.getElem?_cons_zero, Option.some.injEq] at h1 h2
-          subst h1 h2
-          exact ⟨ha0, hb0, haf, hbf, Or.inr ⟨⟨ta, hta⟩, ⟨tb, htb⟩, hc⟩⟩
+        exact ⟨ha0, hb0, haf, hbf, by simpa using heq⟩
+      · simp [pure, Except.pure] at h
     · simp [pure, Except.pure] at h
 
 /-- **The class match, inverted**: the levels are `isEquivList`-equal and

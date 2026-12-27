@@ -81,9 +81,8 @@ theorem targetParamsDefEqC_eq (mode : CheckMode) (fe : FEnv) (d : Nat) (names : 
   | [], _ :: _ => rfl
   | _ :: _, [] => rfl
   | a :: as, b :: bs => by
-    simp only [targetParamsDefEqC, targetParamsDefEq, Expr.targetAbsC_spec,
+    simp only [targetParamsDefEqC, targetParamsDefEq,
       targetCanonParamsC_eq, targetParamsDefEqC_eq mode fe d names lvls holes pfvs as bs]
-    rfl
 
 theorem targetClassMatchC_eq (mode : CheckMode) (fe : FEnv) (p : BlockShape)
     (formerTys pfvs : List Expr) (us : List Level) (ds : List Expr) (lvls : List Level)
@@ -219,7 +218,7 @@ theorem classRuleCheckC_eq (mode : CheckMode) (feT feR : FEnv) (cvR : ConstantVa
     classRuleCheckC mode feT feR cvR n gen
       = classRuleCheck (sharedOpsRuleR mode feR) feT feR cvR n gen := by
   simp only [classRuleCheckC, classRuleCheck, Expr.allLevelParamsDefinedC_spec, constsResolveFC_spec,
-    unresolvedConstsErrorLC_true, sharedOpsRuleR, sharedOpsC, opI, bind_assoc, pure_bind]
+    unresolvedConstsErrorLC_true]
 
 theorem classRulesOkC_eq (mode : CheckMode) (feT feR : FEnv) (g : ClassGen)
     (recOf : Nat → Option Name) (cvR : ConstantVal) (c : Nat) :

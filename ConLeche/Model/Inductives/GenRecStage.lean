@@ -405,13 +405,9 @@ theorem recStage_of_gen
     have hout := Q.hout
     subst hout
     have hres := Q.hres
-    obtain ⟨tyR, htyR⟩ : ∃ t, ops.inferType
-        (classFeR p R.Ms R.cvGs R.rd.recCls (mkFEnv envC)).env 0 rhs' = .ok t :=
-      ⟨_, Q.htyR⟩
     rw [hfeR] at hres
     simp only [ConLeche.constsResolveF_eq] at hres
-    rw [hfeR, ConLeche.mkFEnv_env] at htyR
-    exact ⟨rc, hrc, ⟨Q.hbv, Q.hfv, by rw [← E.lps_eq]; exact Q.hlp, hres, ⟨_, htyR⟩⟩⟩
+    exact ⟨rc, hrc, ⟨Q.hbv, Q.hfv, by rw [← E.lps_eq]; exact Q.hlp, hres⟩⟩
 
 end Stage
 

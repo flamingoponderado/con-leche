@@ -47,15 +47,13 @@ theorem consBlockRecsBareF_mkFEnv (p : BlockShape) :
 
 /-- **One rule's stored right-hand side, at ANY major**: `out`, stored
 at the rule-less recursors' environment `envR` — closed, its level
-parameters the recursor's, its constants resolved and its type inferred
-there (a generated rule stored as generated). -/
+parameters the recursor's, its constants resolved there (a generated rule stored as generated). -/
 structure RuleOutOk (ops : CheckerOps CheckM) (envR : Env) (cvR : ConstantVal)
     (out : Expr) : Prop where
   hbv : out.looseBVarsBounded 0 = true
   hfv : out.hasFvar = false
   hlp : out.allLevelParamsDefined cvR.levelParams = true
   hres : out.constsResolve envR = true
-  htyR : ∃ tyR, ops.inferType envR 0 out = .ok tyR
 
 namespace RuleOutOk
 

@@ -164,20 +164,14 @@ def eraseFVarTysC (e : Expr) : Expr :=
 
 /-- The cached `targetParamsDefEq`, its member abstraction the cached
 `targetAbsC names lvls holes`. -/
-def targetParamsDefEqC (fe : FEnv) (d : Nat) (names : List Name) (lvls : List Level)
+def targetParamsDefEqC (_mode : CheckMode) (fe : FEnv) (d : Nat) (names : List Name) (lvls : List Level)
     (holes : List Expr) (pfvs : List Expr) : List Expr → List Expr → CheckCM Bool
   | [], [] => pure true
   | a :: as, b :: bs => do
     if a.bvarB == 0 && b.bvarB == 0 && a.fvarB ≤ pfvs.length && b.fvarB ≤ pfvs.length then
-      let a' := Expr.targetAbsC names lvls holes (targetCanonParamsC pfvs a)
-      let b' := Expr.targetAbsC names lvls holes (targetCanonParamsC pfvs b)
-      if a' == b' then targetParamsDefEqC fe d names lvls holes pfvs as bs
-      else
-        let _ ← inferI mode fe false checkFuel false d a'
-        let _ ← inferI mode fe false checkFuel false d b'
-        if ← defeqI mode fe false checkFuel d a' b' then
-          targetParamsDefEqC fe d names lvls holes pfvs as bs
-        else pure false
+      if targetCanonParamsC pfvs a == targetCanonParamsC pfvs b then
+        targetParamsDefEqC _mode fe d names lvls holes pfvs as bs
+      else pure false
     else pure false
   | _, _ => pure false
 
@@ -378,7 +372,7 @@ def classRecTysOkC (fe : FEnv) (g : ClassGen)
 /-- The cached `classRuleCheck`: the rule typed at the rule-less
 recursors' environment `feR`, a flush entering and leaving it
 (`sharedOpsRuleR`'s inference, inline). -/
-def classRuleCheckC (feT feR : FEnv) (cvR : ConstantVal) (n : Nat) (gen : Expr) :
+def classRuleCheckC (_mode : CheckMode) (feT feR : FEnv) (cvR : ConstantVal) (n : Nat) (gen : Expr) :
     CheckCM Unit := do
   unless gen.looseBVarsBounded 0 && !gen.hasFvar do
     throw (.internal s!"generated recursor: a rule of {cvR.name} is not closed")
@@ -387,10 +381,6 @@ def classRuleCheckC (feT feR : FEnv) (cvR : ConstantVal) (n : Nat) (gen : Expr) 
       parameter")
   unless constsResolveFC feR gen do
     throw (unresolvedConstsErrorLC true s!"generated rule of {cvR.name}" gen)
-  -- the flush entering the `feR` half
-  flushC
-  let _ ← inferI mode feR false checkFuel false 0 gen
-  flushC
   let (rbs, _) ← unwrapOr (gen.stripLams n)
     (.internal s!"generated recursor: a rule of {cvR.name} is not a λ-telescope over the \
       recursor's prefix and the constructor's fields")
