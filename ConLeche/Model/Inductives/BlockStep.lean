@@ -354,13 +354,15 @@ end GenLaws
 /-- **The generated recursor types' rows at a block's run**: at the environment of the block's
 constructors, reached by the run's stages, the operations' answers on the pieces of every
 generated recursor type the model reads (`TyLane`).  At con-leche's own operations they follow
-from the types' inference (`blockLanes_pure`). -/
+from the types' inference (`blockLanes_pure`).  The formers are stored at the block's own
+`is_rec`. -/
 @[expose] def BlockLanes (ops : ConLeche.CheckerOps ConLeche.CheckM) (env : Env)
     (block : List ConstantInfo) (p₀ : BlockShape) : Prop :=
   ∀ {ms : List MemberShape} {isRec : Bool} {env₁ : Env} {p₁ : BlockShape} {ctx : NestCtx}
     {holes : List Expr} {rd : ClassRead} {Ms : List TargetMajor}
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
     {pos st : ConLeche.NestState} {out : List (ConstantVal × TargetMajor × List Expr)},
+    isRec = ConLeche.blockIsRec { p₀ with members := ms } →
     ConLeche.reduceMembers (m := ConLeche.CheckM) ops env p₀.nP p₀.members = .ok ms →
     ConLeche.checkBlockInds ops env { p₀ with members := ms } isRec = .ok (env₁, p₁) →
     ConLeche.blockNestCtx (m := ConLeche.CheckM) p₁ env₁.find? = .ok (ctx, holes) →
@@ -379,7 +381,7 @@ omit [SetTheory V] in
 /-- The rows at con-leche's own operations: every generated recursor's type was inferred. -/
 theorem blockLanes_pure {env : Env} {block : List ConstantInfo} {p₀ : BlockShape} :
     BlockLanes (pureOps .verified) env block p₀ := by
-  intro ms isRec env₁ p₁ ctx holes rd Ms kinds nfs pos st out _ _ _ _ _ _ hRec hwfC c t ht
+  intro ms isRec env₁ p₁ ctx holes rd Ms kinds nfs pos st out _ _ _ _ _ _ _ hRec hwfC c t ht
   have hok := ConLeche.Cached.genRecCheck_outOk (tbl := st.ctorNfs.toList) hRec t
     (List.mem_of_getElem? ht)
   obtain ⟨-, -, -, hTf, -, -, S, -, hinf, -⟩ := ConLeche.classConstOk_inv hok
@@ -455,7 +457,7 @@ theorem blockInstall (hgen : GenOpen ops V) :
     fun rc hrc => by obtain ⟨b, hb, hn⟩ := hRc rc (hrecs ▸ hrc); exact hn ▸ hres b hb
   -- the run's stages
   obtain ⟨hndC, hnd, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms, kinds, nfs, pos, st,
-    isorts, out, Q, hInd, hCtors, hctx, hcls, hPos, hst, -, hsorts, hRec, -, hS, hQ, -,
+    isorts, out, Q, hInd, hCtors, hctx, hcls, hPos, hst, hir, hsorts, hRec, -, hS, hQ, -,
     hfin⟩ := hR
   obtain ⟨hm₁, -, -, hnm₁, -, -⟩ := blockInds_keeps hInd
   have hnd₁ : p₁.memberNames.Nodup := by rw [hnm₁]; exact hnd
@@ -467,7 +469,7 @@ theorem blockInstall (hgen : GenOpen ops V) :
   obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
   have hSF := m₁.storedFacts (natFacts_formers hN hInd hAt hresM)
   obtain ⟨R⟩ := blockGenRecRun hSF hCtors hctx hcls hst hRec
-    (hlanes₁ hms hInd hctx hcls hPos hst hRec mC.wf)
+    (hlanes₁ hir hms hInd hctx hcls hPos hst hRec mC.wf)
   have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
   obtain ⟨Dc, mc, cvc, hC, H⟩ := hgen m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC
     hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
