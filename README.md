@@ -1,5 +1,21 @@
 # con-leche – a CONsistent LEan CHEcker
 
+> **This branch is a modified version of con-leche.** It is not the upstream project and its authors have not
+> reviewed it; upstream is [leanprover/con-leche](https://github.com/leanprover/con-leche). It exists because the
+> soundness proof of [con-panqueque](https://github.com/flamingoponderado/con-panqueque)'s new core uses it. It
+> starts from upstream commit `e3f386afa`; `git diff e3f386afa` shows every change. The changes, made by Claude
+> for con-panqueque:
+>
+> - the theorem about inductive blocks is stated for any checker operations that meet a semantic contract
+>   (`Ops`, `OpsSoundAt`, `BlockLanes`), and con-leche's own operations are one instance;
+> - some checks of inductive blocks are different: class parameters of nested types are compared as terms, the
+>   generated recursor rules are not inferred again, the type of a recursor is opened with its stored binder
+>   annotations, and the positivity walk leaves terms without an occurrence alone. The model theorem is proved
+>   for the changed checks.
+>
+> The checker built from this branch has not been tested as a checker of its own. Use upstream for that. The text
+> below is upstream's.
+
 This is an external checker for the Lean theorem prover that is proven (in Lean) to be consistent in that it does not accept a proof of False.
 
 The core idea of this project is: What if we allow the checker implementation to do extra work (type comparisons) that is not strictly necessary for soundness, but makes the proof easier.
